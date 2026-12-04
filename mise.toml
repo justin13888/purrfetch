@@ -21,7 +21,7 @@ run = "cargo fmt --check"
 # Check tasks set CARGO_BUILD_WARNINGS=deny (cargo's `build.warnings`), which fails the
 # build on any cargo, rustc, clippy, or rustdoc warning while still reporting them all.
 # It's an env var rather than RUSTFLAGS, so it doesn't invalidate the build cache.
-# Feature sets checked: default, example, self-upgrade, profile. `openwrt` is excluded
+# Feature sets checked: default, example, profile. `openwrt` is excluded
 # because libmacchina 8.1's OpenWrt backend doesn't implement ProductReadout.
 
 [tasks.lint]
@@ -30,7 +30,6 @@ description = "Auto-fix clippy lints across feature sets, then verify with lint-
 run = [
     "cargo clippy --all-targets --fix --allow-dirty --allow-staged",
     "cargo clippy --all-targets --features example --fix --allow-dirty --allow-staged",
-    "cargo clippy --all-targets --features self-upgrade --fix --allow-dirty --allow-staged",
     "cargo clippy --all-targets --features profile --fix --allow-dirty --allow-staged",
     { task = "lint-check" },
 ]
@@ -41,19 +40,18 @@ env = { CARGO_BUILD_WARNINGS = "deny" }
 run = [
     "cargo clippy --all-targets",
     "cargo clippy --all-targets --features example",
-    "cargo clippy --all-targets --features self-upgrade",
     "cargo clippy --all-targets --features profile",
 ]
 
 [tasks.doc-check]
 description = "Build rustdoc for the crate, denying all warnings (CI-grade)"
 env = { CARGO_BUILD_WARNINGS = "deny" }
-run = "cargo doc --no-deps --features example,self-upgrade,profile"
+run = "cargo doc --no-deps --features example,profile"
 
 [tasks.test]
-description = "Run the test suite with default, example, and self-upgrade features, plus bench-compare's tests"
+description = "Run the test suite with default and example features, plus bench-compare's tests"
 # `cargo test` skips tests inside examples, so bench-compare's are run explicitly.
-run = ["cargo test", "cargo test --features example", "cargo test --features self-upgrade", "cargo test --example bench-compare"]
+run = ["cargo test", "cargo test --features example", "cargo test --example bench-compare"]
 
 [tasks.check]
 description = "Run every non-mutating check: fmt, clippy, rustdoc, man page, completions"
