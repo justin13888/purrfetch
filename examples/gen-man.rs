@@ -68,12 +68,11 @@ to print its resolved path, or \fBpurr generate\fR to write a starter file.
 "#;
 
 fn main() -> std::io::Result<()> {
-    // Use the short crate version (not the verbose build-provenance string that
-    // `purr -V` prints) so the committed page stays deterministic across builds.
-    let cmd = Cli::command()
-        .version(env!("CARGO_PKG_VERSION"))
-        .author(env!("CARGO_PKG_AUTHORS"));
-    let man = Man::new(cmd);
+    // Leave the version out of the page (no version in the .TH source field, no
+    // VERSION section) so the committed page only changes when the CLI does, not
+    // on every release bump. `purr -V` reports the version.
+    let cmd = Cli::command().author(env!("CARGO_PKG_AUTHORS"));
+    let man = Man::new(cmd).source("purr");
 
     let mut buf: Vec<u8> = Vec::new();
     man.render_title(&mut buf)?;
@@ -84,7 +83,6 @@ fn main() -> std::io::Result<()> {
     man.render_options_section(&mut buf)?;
     man.render_subcommands_section(&mut buf)?;
     buf.extend_from_slice(EXTRA_SECTIONS.as_bytes());
-    man.render_version_section(&mut buf)?;
     man.render_authors_section(&mut buf)?;
 
     let out_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("man");
