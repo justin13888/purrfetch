@@ -1,0 +1,22 @@
+# Security updates only. purrfetch is in maintenance mode, so routine version
+# bumps are off: `open-pull-requests-limit: 0` disables version-update PRs,
+# while Dependabot security updates (enabled in the repository settings)
+# still open a PR for any dependency with a published advisory. The cooldown
+# applies only to version updates, never to security updates.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    cooldown:
+      default-days: 7
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    cooldown:
+      default-days: 7
