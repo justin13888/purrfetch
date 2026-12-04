@@ -9,42 +9,29 @@ on:
 env:
   CARGO_TERM_COLOR: always
 
+# Every job delegates to a mise task (see mise.toml) so CI, git hooks, and local runs
+# share one definition. The `check` matrix mirrors `mise run ci`; keep the two in sync.
 jobs:
-  fmt:
-    name: Format
+  check:
+    name: ${{ matrix.task }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [fmt-check, lint-check, doc-check, test, man-check, completions-check]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: rustfmt
-      - uses: jdx/mise-action@v2
-      - run: mise run fmt-check
-
-  clippy:
-    name: Clippy
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
         with:
-          components: clippy
-      - uses: Swatinem/rust-cache@v2
-      - uses: jdx/mise-action@v2
-      - run: mise run lint-check
-
-  test:
-    name: Test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - uses: jdx/mise-action@v2
-      - run: mise run test
+          key: ${{ matrix.task }}
+      - uses: jdx/mise-action@v3
+      - run: mise run ${{ matrix.task }}
 
   commit-lint:
-    name: Commit Lint
+    name: commit-check
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
     steps:
@@ -52,6 +39,9 @@ jobs:
         with:
           fetch-depth: 0
       # mise provisions convco (see mise.toml); the install is cached across runs.
-      - uses: jdx/mise-action@v2
+      - uses: jdx/mise-action@v3
       # Validate only the PR's commits follow Conventional Commits.
-      - run: convco check ${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}
+      - run: mise run commit-check "$BASE_SHA..$HEAD_SHA"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
