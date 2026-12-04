@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        task: [fmt-check, lint-check, doc-check, test, man-check, completions-check]
+        task: [fmt-check, lint-check, doc-check, test, man-check, completions-check, deny]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
