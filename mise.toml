@@ -18,30 +18,50 @@ run = "cargo fmt"
 description = "Verify formatting without modifying files"
 run = "cargo fmt --check"
 
+# Check tasks set CARGO_BUILD_WARNINGS=deny (cargo's `build.warnings`), which fails the
+# build on any cargo, rustc, clippy, or rustdoc warning while still reporting them all.
+# It's an env var rather than RUSTFLAGS, so it doesn't invalidate the build cache.
+# Feature sets checked: default, example, self-upgrade, profile. `openwrt` is excluded
+# because libmacchina 8.1's OpenWrt backend doesn't implement ProductReadout.
+
 [tasks.lint]
-description = "Auto-fix clippy lints, then verify default, example, and self-upgrade builds"
+description = "Auto-fix clippy lints across feature sets, then verify with lint-check"
 # clippy --fix exits 0 even on failure, so re-run a strict check afterwards
 run = [
     "cargo clippy --all-targets --fix --allow-dirty --allow-staged",
     "cargo clippy --all-targets --features example --fix --allow-dirty --allow-staged",
     "cargo clippy --all-targets --features self-upgrade --fix --allow-dirty --allow-staged",
-    "cargo clippy --all-targets -- -D warnings",
-    "cargo clippy --all-targets --features example -- -D warnings",
-    "cargo clippy --all-targets --features self-upgrade -- -D warnings",
+    "cargo clippy --all-targets --features profile --fix --allow-dirty --allow-staged",
+    { task = "lint-check" },
 ]
 
 [tasks.lint-check]
-description = "Verify default, example, and self-upgrade clippy lints without modifying files (CI-grade)"
+description = "Verify clippy lints across feature sets, denying all warnings (CI-grade)"
+env = { CARGO_BUILD_WARNINGS = "deny" }
 run = [
-    "cargo clippy --all-targets -- -D warnings",
-    "cargo clippy --all-targets --features example -- -D warnings",
-    "cargo clippy --all-targets --features self-upgrade -- -D warnings",
+    "cargo clippy --all-targets",
+    "cargo clippy --all-targets --features example",
+    "cargo clippy --all-targets --features self-upgrade",
+    "cargo clippy --all-targets --features profile",
 ]
+
+[tasks.doc-check]
+description = "Build rustdoc for the crate, denying all warnings (CI-grade)"
+env = { CARGO_BUILD_WARNINGS = "deny" }
+run = "cargo doc --no-deps --features example,self-upgrade,profile"
 
 [tasks.test]
 description = "Run the test suite with default, example, and self-upgrade features, plus bench-compare's tests"
 # `cargo test` skips tests inside examples, so bench-compare's are run explicitly.
 run = ["cargo test", "cargo test --features example", "cargo test --features self-upgrade", "cargo test --example bench-compare"]
+
+[tasks.check]
+description = "Run every non-mutating check: fmt, clippy, rustdoc, man page, completions"
+depends = ["fmt-check", "lint-check", "doc-check", "man-check", "completions-check"]
+
+[tasks.ci]
+description = "Run everything CI gates on (check + test); commit lint runs separately via commit-check"
+depends = ["check", "test"]
 
 [tasks.man]
 description = "Regenerate man/purr.1 from the CLI definition"
@@ -79,8 +99,9 @@ description = "Build purr in release mode and install the binary to CARGO_HOME/b
 run = "cargo install --path . --locked"
 
 [tasks.commit-check]
-description = "Verify this branch's commits (vs origin/master) follow Conventional Commits"
-run = "convco check origin/master..HEAD"
+description = "Verify a commit range (default: this branch vs origin/master) follows Conventional Commits"
+usage = 'arg "[range]" default="origin/master..HEAD" help="Git revision range to check"'
+run = 'convco check "${usage_range}"'
 
 [tasks.commit-msg-check]
 description = "Lint a single commit message file against Conventional Commits (used by the commit-msg hook)"

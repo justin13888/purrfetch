@@ -26,16 +26,11 @@ hooks {
   }
 
   // CI-grade verification before pushing: no modifications, fail on any issue.
+  // `mise run ci` is the same set of checks GitHub CI runs (see .github/workflows/ci.yml).
   ["pre-push"] {
     steps {
-      ["fmt-check"] {
-        check = "mise run fmt-check"
-      }
-      ["lint-check"] {
-        check = "mise run lint-check"
-      }
-      ["test"] {
-        check = "mise run test"
+      ["ci"] {
+        check = "mise run ci"
       }
       ["commit-check"] {
         check = "mise run commit-check"
