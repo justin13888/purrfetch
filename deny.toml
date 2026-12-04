@@ -54,8 +54,8 @@ allow = [
 ]
 exceptions = [
     # Linux package counting via libmacchina (`features = ["runtime"]` dlopens
-    # librpm). GPL-3.0-only code linked into an MIT binary; tracked separately
-    # as a licensing question. Listed here so any *new* copyleft crate fails.
+    # librpm). GPL-3.0-only code linked into an MIT binary; the licensing
+    # decision is tracked in issue #48. Listed so any *new* copyleft crate fails.
     { allow = ["GPL-3.0-only"], crate = "rpm-pkg-count" },
 ]
 
