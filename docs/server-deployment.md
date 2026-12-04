@@ -8,10 +8,14 @@ covers what the binary does at runtime and how to verify the copy you deploy.
 
 - **No network access.** `purr` fetches nothing: there is no self-update,
   telemetry, or update check, and the `Public IP` field is unimplemented and
-  always empty. The only IPC is the `Song` (now-playing) field's query of the
-  D-Bus session bus. That field is off by default, runs only when enabled
-  through `--all` or a config file, and connects only when the bus address is
-  a local Unix socket. It never follows a `tcp:` or `unixexec:` address.
+  always empty.
+- **Local IPC only, and only inside a desktop session.** The `WM` field asks
+  the display server which window manager is running. On Wayland it connects
+  to the compositor's socket, and on X11 it runs `xprop` against `$DISPLAY`.
+  The `Song` field queries the D-Bus session bus. It is off by default and
+  connects only when the bus address is a local Unix socket, never a `tcp:` or
+  `unixexec:` address. On a headless host with no `DISPLAY`, `WAYLAND_DISPLAY`,
+  or session bus, none of this happens.
 - **Read-only.** It reads system state and writes nothing but its output to
   stdout. The one exception is `purr generate`, which writes a config file
   when you run it.
@@ -35,6 +39,10 @@ covers what the binary does at runtime and how to verify the copy you deploy.
 
 ### Commands it may run
 
+This section covers Linux, the server platform. The macOS build also runs
+`sysctl`, `sw_vers`, `defaults`, `brew`, `port`, `system_profiler`, `vm_stat`,
+and `ipconfig` for the same purposes.
+
 Some fields shell out to a program and parse its `--version` or query output.
 Each program is resolved through `PATH` and run with fixed arguments; nothing
 from config or the environment is passed to a shell. A missing program leaves
@@ -43,6 +51,7 @@ the field empty.
 | Field | Command | Default preset |
 |---|---|---|
 | Shell | `<basename of $SHELL> --version` | yes |
+| WM | `xprop`, `wmctrl`, `head` (X11 sessions only) | yes |
 | DE | `plasmashell`, `gnome-shell`, `xfce4-session`, … `--version` (desktop sessions only) | yes |
 | Theme, Icons, WM Theme, Terminal Font, Font | `gsettings get …` (only if `gsettings` is installed) | yes |
 | Packages | `xbps-query`, `apk` (Void and Alpine only) | yes |
