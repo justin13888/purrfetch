@@ -40,11 +40,12 @@ jobs:
       - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3.6.3
         with:
           install_args: aqua:EmbarkStudios/cargo-deny aqua:zizmorcore/zizmor
-      # Run directly rather than via `mise run`, which would also install every
-      # other dev tool in mise.toml (and build convco from source).
+      # Run the mise-pinned binary directly: `mise run` would also install every
+      # other dev tool in mise.toml, and `cargo deny` would prefer any
+      # unpinned cargo-deny in ~/.cargo/bin.
       - name: Check dependencies against the latest advisory database
         if: ${{ !cancelled() }}
-        run: cargo deny --locked check
+        run: cargo-deny --locked check
       - name: Audit workflows, including online checks for vulnerable actions
         if: ${{ !cancelled() }}
         env:
