@@ -1728,6 +1728,9 @@ mod song {
     /// Query MPRIS for the current track. `player` is "auto" (prefer a playing
     /// one, else the first with metadata) or a bus-name suffix (e.g. "spotify").
     pub fn current(player: &str) -> Option<SongInfo> {
+        if !std::env::var("DBUS_SESSION_BUS_ADDRESS").map_or(true, |a| is_local_bus_address(&a)) {
+            return None;
+        }
         let conn = Connection::session().ok()?;
         let dbus = zbus::blocking::fdo::DBusProxy::new(&conn).ok()?;
         let names = dbus.list_names().ok()?;
@@ -1764,6 +1767,15 @@ mod song {
             }
         }
         fallback
+    }
+
+    /// Whether every address in a D-Bus address list is a local Unix socket.
+    /// zbus would otherwise follow `tcp:`/`nonce-tcp:` (network connections)
+    /// and `unixexec:` (spawns a process) from the environment; desktop
+    /// sessions always use `unix:`, so the Song field never needs those.
+    pub(super) fn is_local_bus_address(addresses: &str) -> bool {
+        let mut parts = addresses.split(';').filter(|a| !a.is_empty()).peekable();
+        parts.peek().is_some() && parts.all(|a| a.starts_with("unix:"))
     }
 
     fn extract(meta: &HashMap<String, OwnedValue>) -> Option<SongInfo> {
@@ -1826,6 +1838,23 @@ pub fn song_probe_fn(_opts: SongOptions) -> ProbeResultFunction {
 #[cfg(test)]
 mod tests {
     use super::{clean_cpu_model, clean_model, format_cpu, normalize_wm, with_gtk_tag};
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn song_only_follows_unix_socket_bus_addresses() {
+        use super::song::is_local_bus_address;
+        assert!(is_local_bus_address("unix:path=/run/user/1000/bus"));
+        assert!(is_local_bus_address(
+            "unix:abstract=/tmp/dbus-x,guid=1;unix:path=/b"
+        ));
+        assert!(!is_local_bus_address("tcp:host=example.com,port=1234"));
+        assert!(!is_local_bus_address("nonce-tcp:host=localhost,port=1"));
+        assert!(!is_local_bus_address("unixexec:path=/bin/sh"));
+        assert!(!is_local_bus_address(
+            "unix:path=/run/bus;tcp:host=x,port=1"
+        ));
+        assert!(!is_local_bus_address(""));
+    }
     use crate::config::{CoresMode, CpuOptions};
 
     #[test]

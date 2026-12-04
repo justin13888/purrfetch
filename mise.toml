@@ -4,6 +4,8 @@
 hk = "1.48.0"             # git hooks (see hk.pkl)
 "cargo:convco" = "0.6.4"  # Conventional Commits linter (built from source; not in mise's registry)
 "aqua:charmbracelet/freeze" = "0.2.2"  # renders the README demo SVG (see `mise run svg`)
+"aqua:EmbarkStudios/cargo-deny" = "0.22.3"  # dependency advisories, licenses, sources (see deny.toml)
+"aqua:zizmorcore/zizmor" = "1.33.1"         # GitHub Actions security linter
 
 # After `mise install`, wire up hk's git hooks through mise so they resolve hk + tools
 # without requiring shell activation. Skipped in CI, where the hooks aren't needed.
@@ -21,7 +23,7 @@ run = "cargo fmt --check"
 # Check tasks set CARGO_BUILD_WARNINGS=deny (cargo's `build.warnings`), which fails the
 # build on any cargo, rustc, clippy, or rustdoc warning while still reporting them all.
 # It's an env var rather than RUSTFLAGS, so it doesn't invalidate the build cache.
-# Feature sets checked: default, example, self-upgrade, profile. `openwrt` is excluded
+# Feature sets checked: default, example, profile. `openwrt` is excluded
 # because libmacchina 8.1's OpenWrt backend doesn't implement ProductReadout.
 
 [tasks.lint]
@@ -30,7 +32,6 @@ description = "Auto-fix clippy lints across feature sets, then verify with lint-
 run = [
     "cargo clippy --all-targets --fix --allow-dirty --allow-staged",
     "cargo clippy --all-targets --features example --fix --allow-dirty --allow-staged",
-    "cargo clippy --all-targets --features self-upgrade --fix --allow-dirty --allow-staged",
     "cargo clippy --all-targets --features profile --fix --allow-dirty --allow-staged",
     { task = "lint-check" },
 ]
@@ -39,25 +40,32 @@ run = [
 description = "Verify clippy lints across feature sets, denying all warnings (CI-grade)"
 env = { CARGO_BUILD_WARNINGS = "deny" }
 run = [
-    "cargo clippy --all-targets",
-    "cargo clippy --all-targets --features example",
-    "cargo clippy --all-targets --features self-upgrade",
-    "cargo clippy --all-targets --features profile",
+    "cargo clippy --locked --all-targets",
+    "cargo clippy --locked --all-targets --features example",
+    "cargo clippy --locked --all-targets --features profile",
 ]
 
 [tasks.doc-check]
 description = "Build rustdoc for the crate, denying all warnings (CI-grade)"
 env = { CARGO_BUILD_WARNINGS = "deny" }
-run = "cargo doc --no-deps --features example,self-upgrade,profile"
+run = "cargo doc --locked --no-deps --features example,profile"
 
 [tasks.test]
-description = "Run the test suite with default, example, and self-upgrade features, plus bench-compare's tests"
+description = "Run the test suite with default and example features, plus bench-compare's tests"
 # `cargo test` skips tests inside examples, so bench-compare's are run explicitly.
-run = ["cargo test", "cargo test --features example", "cargo test --features self-upgrade", "cargo test --example bench-compare"]
+run = ["cargo test --locked", "cargo test --locked --features example", "cargo test --locked --example bench-compare"]
+
+[tasks.deny]
+description = "Check dependencies for advisories, licenses, bans, and sources (see deny.toml)"
+run = "cargo deny --locked check"
+
+[tasks.actions-check]
+description = "Audit GitHub Actions workflows and actions for supply-chain and injection issues"
+run = "zizmor --offline --min-severity informational .github"
 
 [tasks.check]
-description = "Run every non-mutating check: fmt, clippy, rustdoc, man page, completions"
-depends = ["fmt-check", "lint-check", "doc-check", "man-check", "completions-check"]
+description = "Run every non-mutating check: fmt, clippy, rustdoc, man page, completions, deny, actions"
+depends = ["fmt-check", "lint-check", "doc-check", "man-check", "completions-check", "deny", "actions-check"]
 
 [tasks.ci]
 description = "Run everything CI gates on (check + test); commit lint runs separately via commit-check"
@@ -65,19 +73,19 @@ depends = ["check", "test"]
 
 [tasks.man]
 description = "Regenerate man/purr.1 from the CLI definition"
-run = "cargo run --quiet --example gen-man"
+run = "cargo run --locked --quiet --example gen-man"
 
 [tasks.man-check]
 description = "Verify man/purr.1 is in sync with the CLI (run `mise run man` if this fails)"
-run = ["cargo run --quiet --example gen-man", "git diff --exit-code -- man/purr.1"]
+run = ["cargo run --locked --quiet --example gen-man", "git diff --exit-code -- man/purr.1"]
 
 [tasks.completions]
 description = "Regenerate the shell completions in completions/ from the CLI definition"
-run = "cargo run --quiet --example gen-completions"
+run = "cargo run --locked --quiet --example gen-completions"
 
 [tasks.completions-check]
 description = "Verify completions/ is in sync with the CLI (run `mise run completions` if this fails)"
-run = ["cargo run --quiet --example gen-completions", "git diff --exit-code -- completions/"]
+run = ["cargo run --locked --quiet --example gen-completions", "git diff --exit-code -- completions/"]
 
 [tasks.svg]
 description = "Regenerate assets/purr.svg + the assets/examples/ gallery from the --example presets (requires freeze)"

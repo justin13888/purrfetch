@@ -1,0 +1,69 @@
+# cargo-deny policy (`mise run deny`). Gates every PR in CI and runs daily in
+# .github/workflows/security-audit.yml, which files an issue when it fails.
+#
+# purrfetch is in maintenance mode: dependencies are upgraded only to fix a
+# security advisory. Every exception below names the advisory or crate, why it
+# is accepted, and what would remove it. Don't add one without the same.
+
+[graph]
+# Check every platform release binaries are built for, not just the host.
+targets = [
+    "aarch64-apple-darwin",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-apple-darwin",
+    "x86_64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+]
+all-features = true
+
+[advisories]
+version = 2
+# Vulnerabilities and unsound advisories always fail. Unmaintained crates
+# anywhere in the graph fail too, so a newly unmaintained one is reported.
+unmaintained = "all"
+yanked = "warn"
+ignore = [
+    # Unmaintained, no vulnerability. chrono is pulled only by wmi, through
+    # libmacchina, on Windows. Removed by a libmacchina release that drops wmi
+    # 0.12, which is not a security upgrade.
+    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained; Windows-only via libmacchina -> wmi, no vulnerability" },
+    # Unmaintained, no vulnerability. Pulled by futures-util 0.3 (wmi, Windows).
+    { id = "RUSTSEC-2026-0441", reason = "pin-utils unmaintained; via futures-util (Windows-only), no vulnerability" },
+    # Unmaintained, no vulnerability. zbus 5.x's own D-Bus type crates, used
+    # only by the opt-in Song (MPRIS) probe on Linux.
+    { id = "RUSTSEC-2026-0370", reason = "zvariant unmaintained; zbus 5 dependency for the opt-in Song probe, no vulnerability" },
+    { id = "RUSTSEC-2026-0371", reason = "zbus_names unmaintained; zbus 5 dependency for the opt-in Song probe, no vulnerability" },
+    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive unmaintained; zbus 5 proc-macro for the opt-in Song probe, no vulnerability" },
+]
+
+[licenses]
+version = 2
+confidence-threshold = 0.9
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "MIT",
+    "MPL-2.0",
+    "Unicode-DFS-2016",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+exceptions = [
+    # Linux package counting via libmacchina (`features = ["runtime"]` dlopens
+    # librpm). GPL-3.0-only code linked into an MIT binary; the licensing
+    # decision is tracked in issue #48. Listed so any *new* copyleft crate fails.
+    { allow = ["GPL-3.0-only"], crate = "rpm-pkg-count" },
+]
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

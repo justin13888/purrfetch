@@ -88,6 +88,10 @@ end to end before every release:
 All files are available on the
 [latest GitHub release](https://github.com/justin13888/purrfetch/releases/latest).
 
+Deploying to servers? The release binaries make no network calls. See
+[`docs/server-deployment.md`](docs/server-deployment.md) for how to verify an
+archive and exactly what `purr` reads and runs.
+
 ### Linux
 
 Use the shell installer:
@@ -167,30 +171,9 @@ archives bundle the same files for manual installation. On Windows,
 
 ### Upgrading
 
-A copy installed by the shell or PowerShell installer can upgrade itself,
-starting with the first release after 1.1.0:
-
-```bash
-purr self-upgrade
-```
-
-This downloads the latest release's version-independent bootstrap installer
-(`install.sh`, or `install.ps1` on Windows) and runs it only if its SHA-256
-matches the one compiled into your `purr`. The bootstrap then runs that
-release's installer, which verifies the archive checksum as a fresh install
-does. If the bootstrap has changed since your build, `purr` refuses and asks
-you to review it and re-run the installer yourself.
-
-The command refuses to touch copies installed any other way, so upgrade those
-through Homebrew, Cargo, Mise, or the MSI as usual. That includes a
-`cargo install purrfetch --features self-upgrade` build: it has the command but
-no install receipt, so it is refused too. A symlink to the installed copy is
-fine: it is judged by the file it points at. The upgrade reinstalls into the
-directory recorded at install time and leaves your PATH alone. It ignores
-installer overrides in your environment that would skip the install receipt
-or, unless `PURRFETCH_RELEASE_URL` is set, change where the release archive is
-downloaded from. On Windows the running binary is kept as `purr.exe.old` until
-the next upgrade, and is moved back if the installer fails.
+Upgrade through the channel you installed with: re-run the shell or PowerShell
+installer one-liner, `brew upgrade purr`, `cargo install --locked purrfetch`,
+or the newer MSI. `purr` itself never downloads or installs anything.
 
 ### Deferred distribution channels
 
@@ -257,6 +240,7 @@ Use a `[Json]` table (or `--json`) for JSON output.
 purr targets neofetch [`ccd5d9f`](https://github.com/dylanaraps/neofetch/blob/ccd5d9f52609bbdcd5d8fa78c4fdb0f12954125f/neofetch):
 
 - [`docs/neofetch-parity.md`](docs/neofetch-parity.md) — dated, field-by-field parity with deferred features
+- [`docs/server-deployment.md`](docs/server-deployment.md) — runtime behaviour (no network, files read, commands run) and verifying release archives
 - [`docs/os-support.md`](docs/os-support.md) — runtime OS detection, the 50 shipped logos, and the pruned distro list (not installation-channel support)
 
 ## Development

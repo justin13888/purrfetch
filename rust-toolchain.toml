@@ -1,3 +1,5 @@
 [toolchain]
-channel = "stable"
+# Pinned for reproducible builds in maintenance mode; bump deliberately (e.g. for
+# a security fix in std) together with the `toolchain:` inputs in .github/workflows.
+channel = "1.100.1"
 components = ["rustfmt", "clippy"]
