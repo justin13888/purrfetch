@@ -1,0 +1,84 @@
+name: Install cargo-dist
+description: >-
+  Install the pinned cargo-dist release from its prebuilt archive, verified
+  against SHA-256 checksums recorded here rather than piping an installer
+  script into a shell. Bumping cargo-dist means updating the version and every
+  checksum below from the release's sha256.sum, together with
+  `cargo-dist-version` in Cargo.toml.
+
+runs:
+  using: composite
+  steps:
+    - name: Download and verify cargo-dist
+      if: runner.os != 'Windows'
+      shell: bash
+      env:
+        DIST_VERSION: "0.32.0"
+        RUNNER_OS_NAME: ${{ runner.os }}
+        RUNNER_ARCH_NAME: ${{ runner.arch }}
+      run: |
+        set -euo pipefail
+        case "$RUNNER_OS_NAME/$RUNNER_ARCH_NAME" in
+          Linux/X64)
+            target=x86_64-unknown-linux-gnu
+            sha256=eb52f9fae0d0506774e9f1801c1168f87fa2c87a45e2d64d3ae7c89401929946 ;;
+          Linux/ARM64)
+            target=aarch64-unknown-linux-gnu
+            sha256=d29bcffeb3f8b0c517b4ce0dd2470926ed5cb0bb29d78c6bdd5f88d76ee14a6a ;;
+          macOS/ARM64)
+            target=aarch64-apple-darwin
+            sha256=aa343b2ff78ec2981f17a65140250c5ad6062c74072163f68c5c2686d94763a7 ;;
+          macOS/X64)
+            target=x86_64-apple-darwin
+            sha256=6243464a8389e006b9256ee548bc795638f1a17113c1b6669c0e05ce89fd05c5 ;;
+          *)
+            echo "::error::No pinned cargo-dist build for $RUNNER_OS_NAME/$RUNNER_ARCH_NAME"
+            exit 1 ;;
+        esac
+        archive="cargo-dist-$target.tar.xz"
+        dir="$RUNNER_TEMP/cargo-dist"
+        mkdir -p "$dir"
+        curl --proto '=https' --tlsv1.2 -fsSL -o "$dir/$archive" \
+          "https://github.com/axodotdev/cargo-dist/releases/download/v$DIST_VERSION/$archive"
+        if command -v sha256sum >/dev/null 2>&1; then
+          echo "$sha256  $dir/$archive" | sha256sum -c -
+        else
+          echo "$sha256  $dir/$archive" | shasum -a 256 -c -
+        fi
+        tar -xJf "$dir/$archive" -C "$dir"
+        # Cargo's bin directory is already on PATH wherever Rust is installed.
+        bin_dir="${CARGO_HOME:-$HOME/.cargo}/bin"
+        mkdir -p "$bin_dir"
+        install -m 755 "$dir/cargo-dist-$target/dist" "$bin_dir/dist"
+        "$bin_dir/dist" --version
+
+    - name: Download and verify cargo-dist
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        DIST_VERSION: "0.32.0"
+      run: |
+        if ($env:RUNNER_ARCH -ne "X64") {
+          throw "No pinned cargo-dist build for Windows/$env:RUNNER_ARCH"
+        }
+        $target = "x86_64-pc-windows-msvc"
+        $expected = "26e845cabff12a92911ce960af73a86c8f9b2b2d9072b01dfe5b662acf044fa3"
+        $archive = "cargo-dist-$target.zip"
+        $dir = Join-Path $env:RUNNER_TEMP "cargo-dist"
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        $path = Join-Path $dir $archive
+        Invoke-WebRequest -UseBasicParsing -OutFile $path `
+          -Uri "https://github.com/axodotdev/cargo-dist/releases/download/v$env:DIST_VERSION/$archive"
+        $actual = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($actual -ne $expected) {
+          throw "cargo-dist checksum mismatch: expected $expected, got $actual"
+        }
+        Expand-Archive -Path $path -DestinationPath $dir -Force
+        $bin = Get-ChildItem -Path $dir -Recurse -Filter dist.exe | Select-Object -First 1
+        if (-not $bin) { throw "dist.exe not found in $archive" }
+        # Cargo's bin directory is already on PATH wherever Rust is installed.
+        $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE ".cargo" }
+        $binDir = Join-Path $cargoHome "bin"
+        New-Item -ItemType Directory -Force -Path $binDir | Out-Null
+        Copy-Item -Path $bin.FullName -Destination (Join-Path $binDir "dist.exe") -Force
+        & (Join-Path $binDir "dist.exe") --version

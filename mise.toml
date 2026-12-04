@@ -5,6 +5,7 @@ hk = "1.48.0"             # git hooks (see hk.pkl)
 "cargo:convco" = "0.6.4"  # Conventional Commits linter (built from source; not in mise's registry)
 "aqua:charmbracelet/freeze" = "0.2.2"  # renders the README demo SVG (see `mise run svg`)
 "aqua:EmbarkStudios/cargo-deny" = "0.22.3"  # dependency advisories, licenses, sources (see deny.toml)
+"aqua:zizmorcore/zizmor" = "1.33.1"         # GitHub Actions security linter
 
 # After `mise install`, wire up hk's git hooks through mise so they resolve hk + tools
 # without requiring shell activation. Skipped in CI, where the hooks aren't needed.
@@ -58,9 +59,13 @@ run = ["cargo test --locked", "cargo test --locked --features example", "cargo t
 description = "Check dependencies for advisories, licenses, bans, and sources (see deny.toml)"
 run = "cargo deny --locked check"
 
+[tasks.actions-check]
+description = "Audit GitHub Actions workflows and actions for supply-chain and injection issues"
+run = "zizmor --offline --min-severity informational .github"
+
 [tasks.check]
-description = "Run every non-mutating check: fmt, clippy, rustdoc, man page, completions, deny"
-depends = ["fmt-check", "lint-check", "doc-check", "man-check", "completions-check", "deny"]
+description = "Run every non-mutating check: fmt, clippy, rustdoc, man page, completions, deny, actions"
+depends = ["fmt-check", "lint-check", "doc-check", "man-check", "completions-check", "deny", "actions-check"]
 
 [tasks.ci]
 description = "Run everything CI gates on (check + test); commit lint runs separately via commit-check"

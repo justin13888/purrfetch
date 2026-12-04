@@ -1,0 +1,6 @@
+# zizmor configuration (`mise run actions-check`).
+rules:
+  # Local composite actions are referenced as `./.github/actions/...`, the
+  # form every GitHub runner supports.
+  self-repository:
+    disable: true
