@@ -9,13 +9,17 @@ covers what the binary does at runtime and how to verify the copy you deploy.
 - **No network access.** `purr` fetches nothing: there is no self-update,
   telemetry, or update check, and the `Public IP` field is unimplemented and
   always empty.
-- **Local IPC only, and only inside a desktop session.** The `WM` field asks
-  the display server which window manager is running. On Wayland it connects
-  to the compositor's socket, and on X11 it runs `xprop` against `$DISPLAY`.
-  The `Song` field queries the D-Bus session bus. It is off by default and
-  connects only when the bus address is a local Unix socket, never a `tcp:` or
-  `unixexec:` address. On a headless host with no `DISPLAY`, `WAYLAND_DISPLAY`,
-  or session bus, none of this happens.
+- **Display-server and D-Bus queries, only inside a desktop session.** The
+  `WM` field asks the display server which window manager is running,
+  depending on `XDG_SESSION_TYPE`. With `wayland` it loads `libwayland-client`
+  and connects to the compositor's socket. With `x11` it runs `xprop` (and
+  `wmctrl` as a fallback) against `$DISPLAY`, which can point at a remote
+  X server. Any other value, including `tty` for SSH and console logins,
+  skips both. The `Song` field queries the D-Bus session bus. It is off by
+  default and connects only when the bus address is a local Unix socket,
+  never a `tcp:` or `unixexec:` address. On hosts where every binary is
+  reviewed, drop `WM` from a reviewed `--config` to rule these paths out
+  entirely.
 - **Read-only.** It reads system state and writes nothing but its output to
   stdout. The one exception is `purr generate`, which writes a config file
   when you run it.
@@ -33,8 +37,9 @@ covers what the binary does at runtime and how to verify the copy you deploy.
   it, or `--config <file>` to use a reviewed one.
 - Environment variables, mainly `HOME`, `SHELL`, `TERM`, `TERM_PROGRAM`, `VISUAL`,
   `EDITOR`, `LANG`, `LC_ALL`, `XDG_*`, `NO_COLOR`, and `DBUS_SESSION_BUS_ADDRESS`
-  (Song only), plus session variables such as `DISPLAY` and
-  `WAYLAND_DISPLAY` that the system-information library consults.
+  (Song only), plus `XDG_SESSION_TYPE`, which selects the WM
+  probe's path. `xprop` and libwayland then read `DISPLAY` and
+  `WAYLAND_DISPLAY`.
 - An image file, only when you pass `--backend kitty --source <png>`.
 
 ### Commands it may run
@@ -51,7 +56,7 @@ the field empty.
 | Field | Command | Default preset |
 |---|---|---|
 | Shell | `<basename of $SHELL> --version` | yes |
-| WM | `xprop`, `wmctrl`, `head` (X11 sessions only) | yes |
+| WM | `xprop`, `wmctrl`, `head` (only when `XDG_SESSION_TYPE=x11`) | yes |
 | DE | `plasmashell`, `gnome-shell`, `xfce4-session`, … `--version` (desktop sessions only) | yes |
 | Theme, Icons, WM Theme, Terminal Font, Font | `gsettings get …` (only if `gsettings` is installed) | yes |
 | Packages | `xbps-query`, `apk` (Void and Alpine only) | yes |
