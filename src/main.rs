@@ -3,7 +3,7 @@
 compile_error!("This crate is only supported on Linux, macOS, and Windows.");
 
 use clap::Parser;
-use tracing::{Level, debug, info, info_span};
+use tracing::{debug, info, info_span};
 
 use purr_lib::{
     cli::{Cli, Command},
@@ -16,7 +16,6 @@ use purr_lib::{
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Parse CLI arguments
     let mut args = Cli::parse();
-    let verbose = args.verbose;
 
     // Initialize logger
     #[cfg(feature = "profile")]
@@ -32,10 +31,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     #[cfg(not(feature = "profile"))]
-    match verbose {
+    match args.verbose {
         true => {
             tracing_subscriber::fmt()
-                .with_max_level(Level::TRACE)
+                .with_max_level(tracing::Level::TRACE)
                 .init();
         }
         false => {
