@@ -476,15 +476,21 @@ probe_options!(
 );
 probe_options!(
     /// Options for the kernel line (`kernel_shorthand`).
-    KernelOptions { shorthand: bool = true }
+    KernelOptions {
+        shorthand: bool = true
+    }
 );
 probe_options!(
     /// Options for the uptime line (`uptime_shorthand`).
-    UptimeOptions { format: UptimeFormat = UptimeFormat::On }
+    UptimeOptions {
+        format: UptimeFormat = UptimeFormat::On
+    }
 );
 probe_options!(
     /// Options for the packages line (`package_managers`).
-    PackagesOptions { display: PackageDisplay = PackageDisplay::On }
+    PackagesOptions {
+        display: PackageDisplay = PackageDisplay::On
+    }
 );
 probe_options!(
     /// Options for the shell line (`shell_path`, `shell_version`).
@@ -495,11 +501,15 @@ probe_options!(
 );
 probe_options!(
     /// Options for the resolution line (`refresh_rate`).
-    ResolutionOptions { refresh_rate: bool = false }
+    ResolutionOptions {
+        refresh_rate: bool = false
+    }
 );
 probe_options!(
     /// Options for the desktop-environment line (`de_version`).
-    DeOptions { version: bool = true }
+    DeOptions {
+        version: bool = true
+    }
 );
 probe_options!(
     /// Options for the CPU line (`cpu_brand`, `cpu_cores`, `cpu_speed`, …).
