@@ -88,6 +88,10 @@ end to end before every release:
 All files are available on the
 [latest GitHub release](https://github.com/justin13888/purrfetch/releases/latest).
 
+Deploying to servers? The release binaries make no network calls. See
+[`docs/server-deployment.md`](docs/server-deployment.md) for how to verify an
+archive and exactly what `purr` reads and runs.
+
 ### Linux
 
 Use the shell installer:
@@ -236,6 +240,7 @@ Use a `[Json]` table (or `--json`) for JSON output.
 purr targets neofetch [`ccd5d9f`](https://github.com/dylanaraps/neofetch/blob/ccd5d9f52609bbdcd5d8fa78c4fdb0f12954125f/neofetch):
 
 - [`docs/neofetch-parity.md`](docs/neofetch-parity.md) — dated, field-by-field parity with deferred features
+- [`docs/server-deployment.md`](docs/server-deployment.md) — runtime behaviour (no network, files read, commands run) and verifying release archives
 - [`docs/os-support.md`](docs/os-support.md) — runtime OS detection, the 50 shipped logos, and the pruned distro list (not installation-channel support)
 
 ## Development
