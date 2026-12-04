@@ -48,7 +48,7 @@ The verdict is printed at the end of the run and also appears in both result fil
 changes the exit code.
 
 The `Benchmark` workflow (`.github/workflows/bench.yml`) runs the same command on `ubuntu-latest`
-and `macos-14` every week and on manual dispatch, and uploads the result files as artifacts. Shared
+and `macos-15` every week and on manual dispatch, and uploads the result files as artifacts. Shared
 runners are noisy, so those numbers are only indicative; the reference numbers below come from
 dedicated machines.
 

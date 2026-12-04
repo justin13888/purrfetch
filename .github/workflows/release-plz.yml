@@ -183,7 +183,7 @@ jobs:
       matrix:
         include:
           - target: aarch64-apple-darwin
-            runner: macos-14
+            runner: macos-15
           - target: x86_64-apple-darwin
             runner: macos-15-intel
           - target: aarch64-unknown-linux-gnu
@@ -416,7 +416,7 @@ jobs:
           - name: Linux
             runner: ubuntu-22.04
           - name: macOS
-            runner: macos-14
+            runner: macos-15
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
