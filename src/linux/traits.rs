@@ -119,8 +119,8 @@ pub trait MemoryReadout {
 
 pub trait NetworkReadout {
     fn new() -> Self;
-    /// The first non-loopback IPv4 address of `interface`. Errors when no
-    /// interface is named, as libmacchina's does.
+    /// A local IPv4 address. libmacchina answers only for a named
+    /// interface; purr names none, so the Linux readout always errors.
     fn logical_address(&self, interface: Option<&str>) -> Result<String, ReadoutError>;
 }
 

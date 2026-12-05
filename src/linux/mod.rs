@@ -256,47 +256,6 @@ fn battery_state(status: &str) -> Result<BatteryState, ReadoutError> {
     }
 }
 
-/// The first non-loopback IPv4 address of `interface`, from `getifaddrs`.
-fn interface_ipv4(interface: &str) -> Option<std::net::Ipv4Addr> {
-    let mut list: *mut libc::ifaddrs = std::ptr::null_mut();
-    // SAFETY: `list` is valid for the write; on success it owns a linked
-    // list released below with `freeifaddrs`.
-    if unsafe { libc::getifaddrs(&mut list) } != 0 {
-        return None;
-    }
-    let mut found = None;
-    let mut cursor = list;
-    while !cursor.is_null() {
-        // SAFETY: `cursor` is a node of the list `getifaddrs` returned, which
-        // stays valid until `freeifaddrs`.
-        let entry = unsafe { &*cursor };
-        cursor = entry.ifa_next;
-        if entry.ifa_addr.is_null() || entry.ifa_name.is_null() {
-            continue;
-        }
-        // SAFETY: both pointers are non-null and owned by the list.
-        let (family, name) = unsafe {
-            (
-                i32::from((*entry.ifa_addr).sa_family),
-                CStr::from_ptr(entry.ifa_name),
-            )
-        };
-        if family != libc::AF_INET || name.to_bytes() != interface.as_bytes() {
-            continue;
-        }
-        // SAFETY: an `AF_INET` address is a `sockaddr_in`.
-        let addr = unsafe { *entry.ifa_addr.cast::<libc::sockaddr_in>() };
-        let ip = std::net::Ipv4Addr::from(u32::from_be(addr.sin_addr.s_addr));
-        if !ip.is_loopback() {
-            found = Some(ip);
-            break;
-        }
-    }
-    // SAFETY: `list` came from a successful `getifaddrs` and is freed once.
-    unsafe { libc::freeifaddrs(list) };
-    found
-}
-
 pub struct GeneralReadout;
 
 impl traits::GeneralReadout for GeneralReadout {
@@ -473,11 +432,13 @@ impl traits::NetworkReadout for NetworkReadout {
         NetworkReadout
     }
 
-    fn logical_address(&self, interface: Option<&str>) -> Result<String, ReadoutError> {
-        interface
-            .and_then(interface_ipv4)
-            .map(|ip| ip.to_string())
-            .ok_or_else(|| ReadoutError::Other("Unable to get local IPv4 address.".into()))
+    /// Always an error: purr asks with no interface named, which
+    /// libmacchina answers with an error too, so no interface lookup is
+    /// carried here for a caller that does not exist.
+    fn logical_address(&self, _interface: Option<&str>) -> Result<String, ReadoutError> {
+        Err(ReadoutError::Other(
+            "Unable to get local IPv4 address.".into(),
+        ))
     }
 }
 
