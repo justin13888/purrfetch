@@ -11,10 +11,12 @@ covers what the binary does at runtime and how to verify the copy you deploy.
   always empty.
 - **Display-server and D-Bus queries, only inside a desktop session.** The
   `WM` field asks the display server which window manager is running,
-  depending on `XDG_SESSION_TYPE`. With `wayland` it loads `libwayland-client`
-  and connects to the compositor's socket. With `x11` it runs `xprop` (and
-  `wmctrl` as a fallback) against `$DISPLAY`, which can point at a remote
-  X server. Any other value, including `tty` for SSH and console logins,
+  depending on `XDG_SESSION_TYPE`. With `wayland` it connects to the
+  compositor's socket, asks the kernel for the PID at the other end
+  (`SO_PEERCRED`), and reads that process's name from `/proc/<pid>/comm`. It
+  sends nothing over the socket and loads no Wayland library. With `x11` it
+  runs `xprop` (and `wmctrl` as a fallback) against `$DISPLAY`, which can
+  point at a remote X server. Any other value, including `tty` for SSH and console logins,
   skips both. The `Song` field queries the D-Bus session bus. It is off by
   default and connects only when the bus address is a local Unix socket,
   never a `tcp:` or `unixexec:` address. On hosts where every binary is
@@ -38,8 +40,8 @@ covers what the binary does at runtime and how to verify the copy you deploy.
 - Environment variables, mainly `HOME`, `SHELL`, `TERM`, `TERM_PROGRAM`, `VISUAL`,
   `EDITOR`, `LANG`, `LC_ALL`, `XDG_*`, `NO_COLOR`, and `DBUS_SESSION_BUS_ADDRESS`
   (Song only), plus `XDG_SESSION_TYPE`, which selects the WM
-  probe's path. `xprop` and libwayland then read `DISPLAY` and
-  `WAYLAND_DISPLAY`.
+  probe's path. On Wayland, `WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR` locate
+  the compositor's socket; on X11, `xprop` reads `DISPLAY`.
 - An image file, only when you pass `--backend kitty --source <png>`.
 
 ### Commands it may run
