@@ -23,8 +23,7 @@ run = "cargo fmt --check"
 # Check tasks set CARGO_BUILD_WARNINGS=deny (cargo's `build.warnings`), which fails the
 # build on any cargo, rustc, clippy, or rustdoc warning while still reporting them all.
 # It's an env var rather than RUSTFLAGS, so it doesn't invalidate the build cache.
-# Feature sets checked: default, example, profile. `openwrt` is excluded
-# because libmacchina 8.1's OpenWrt backend doesn't implement ProductReadout.
+# Feature sets checked: default, example, profile (every feature the crate has).
 
 [tasks.lint]
 description = "Auto-fix clippy lints across feature sets, then verify with lint-check"

@@ -1657,6 +1657,7 @@ dependencies = [
  "objc2-io-kit",
  "serde",
  "serde_json",
+ "sqlite",
  "sysinfo",
  "thiserror 2.0.18",
  "toml",
