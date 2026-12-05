@@ -156,6 +156,9 @@ openwrt = ["libmacchina/openwrt"]
 profile = ["dep:tracing-chrome"]
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# `getsockopt(SO_PEERCRED)` for the native Wayland WM probe. Already in the
+# graph through sysinfo, zbus, and others, so it adds no crates.
+libc = "0.2.184"
 zbus = "5.16.0"
 
 # IOKit bindings for the GPU probe. Both are already in the graph through

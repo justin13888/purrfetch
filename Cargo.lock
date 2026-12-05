@@ -1651,6 +1651,7 @@ dependencies = [
  "crossterm",
  "directories",
  "lazy_static",
+ "libc",
  "libmacchina",
  "objc2-core-foundation",
  "objc2-io-kit",
