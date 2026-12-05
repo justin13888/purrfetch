@@ -6,7 +6,7 @@ fn bench_probe(c: &mut Criterion, name: &str, probe_type: ProbeType) {
     c.bench_function(name, |b| b.iter(&probe));
 }
 
-// --- Fast probes (env vars, simple libmacchina reads) ---
+// --- Fast probes (env vars, simple readout reads) ---
 fn fast_probes(c: &mut Criterion) {
     bench_probe(c, "probe/host", ProbeType::Host);
     bench_probe(c, "probe/os", ProbeType::OS);
@@ -50,30 +50,30 @@ fn subprocess_probes(c: &mut Criterion) {
 
 // --- Readout initialization cost (one-time per process; these measure cold construction) ---
 fn readout_init(c: &mut Criterion) {
-    use libmacchina::traits::{
+    use purr_lib::readout::traits::{
         BatteryReadout as _, GeneralReadout as _, KernelReadout as _, MemoryReadout as _,
         NetworkReadout as _, PackageReadout as _, ProductReadout as _,
     };
     c.bench_function("readout_init/general", |b| {
-        b.iter(libmacchina::GeneralReadout::new)
+        b.iter(purr_lib::readout::GeneralReadout::new)
     });
     c.bench_function("readout_init/kernel", |b| {
-        b.iter(libmacchina::KernelReadout::new)
+        b.iter(purr_lib::readout::KernelReadout::new)
     });
     c.bench_function("readout_init/memory", |b| {
-        b.iter(libmacchina::MemoryReadout::new)
+        b.iter(purr_lib::readout::MemoryReadout::new)
     });
     c.bench_function("readout_init/package", |b| {
-        b.iter(libmacchina::PackageReadout::new)
+        b.iter(purr_lib::readout::PackageReadout::new)
     });
     c.bench_function("readout_init/network", |b| {
-        b.iter(libmacchina::NetworkReadout::new)
+        b.iter(purr_lib::readout::NetworkReadout::new)
     });
     c.bench_function("readout_init/battery", |b| {
-        b.iter(libmacchina::BatteryReadout::new)
+        b.iter(purr_lib::readout::BatteryReadout::new)
     });
     c.bench_function("readout_init/product", |b| {
-        b.iter(libmacchina::ProductReadout::new)
+        b.iter(purr_lib::readout::ProductReadout::new)
     });
 }
 

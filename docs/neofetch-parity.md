@@ -20,7 +20,7 @@ below with rationale, so the parity claim stays honest and auditable. Legend:
 | host / model | ✅ | DMI `board_*`/`product_*` precedence + OEM-placeholder cleanup, like neofetch |
 | kernel | ✅ | `kernel_shorthand` |
 | uptime | ✅ | `uptime_shorthand` on/tiny/off |
-| packages | 🟡 | `package_managers` on/tiny/off; manager coverage = libmacchina's set (pacman, dpkg, rpm, dnf, apk, xbps, portage, nix, flatpak, snap, cargo, brew, pkg, …), not neofetch's full 60+. libmacchina also counts `cargo` (neofetch doesn't), labels Homebrew `Homebrew` (neofetch `brew`), and some counts (e.g. flatpak) differ slightly |
+| packages | 🟡 | `package_managers` on/tiny/off; Linux coverage is pacman, dpkg, rpm, portage, xbps, eopkg, apk, nix, flatpak, snap, Homebrew, and cargo; macOS counts MacPorts and Homebrew; Windows uses libmacchina's set. That is not neofetch's full 60+. purr also counts `cargo` on Linux (neofetch doesn't), labels Homebrew `Homebrew` (neofetch `brew`), and some counts (e.g. flatpak) differ slightly |
 | shell | ✅ | `shell_path`, `shell_version` |
 | resolution | 🟡 | shown; `refresh_rate` option exists but the Hz data source is not yet wired |
 | DE | ✅ | `de_version` (GNOME/Plasma/Xfce/MATE/Cinnamon/Budgie/LXQt); ` (Wayland)` suffix on Wayland sessions |
@@ -29,7 +29,7 @@ below with rationale, so the parity claim stays honest and auditable. Legend:
 | terminal / terminal font | ✅ | |
 | CPU | ✅ | `cpu_brand`, `cpu_cores` (logical/physical/off), `cpu_speed`, `speed_type`, `speed_shorthand`; full neofetch model-string cleanup (drops "Core", "with Radeon … Graphics", core counts, etc.) |
 | CPU temperature | ⏸ | deferred — off by default in neofetch, platform-fiddly (hwmon/thermal) |
-| GPU | 🟡 | `gpu_brand`, `gpu_type` (all/dedicated/integrated, best-effort heuristic). Names come from libmacchina and can differ from neofetch's `lspci` formatting (e.g. no `AMD ATI` vendor prefix; keeps the `[…]` bracketed device name) |
+| GPU | 🟡 | `gpu_brand`, `gpu_type` (all/dedicated/integrated, best-effort heuristic). Names come from the PCI ID database on Linux (through udev, else `pci.ids`) and from IOKit or libmacchina elsewhere, and can differ from neofetch's `lspci` formatting (e.g. no `AMD ATI` vendor prefix; keeps the `[…]` bracketed device name) |
 | GPU driver | ✅ | Linux PCI sysfs |
 | memory | ✅ | `memory_unit` (kib/mib/gib), `memory_percent` |
 | disk | ✅ | `disk_show`, `disk_subtitle` (mount/name/dir/none), `disk_percent` |

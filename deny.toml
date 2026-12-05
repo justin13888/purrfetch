@@ -15,6 +15,13 @@ targets = [
     "x86_64-pc-windows-msvc",
 ]
 all-features = true
+# Never built for any target above: purrfetch depends on libmacchina only off
+# Linux, and libmacchina depends on rpm-pkg-count (GPL-3.0-only) only on Linux.
+# cargo-deny keeps a dependency edge when it matches *any* listed target, so it
+# would still chain the two; `cargo tree -i rpm-pkg-count --target <triple>`
+# is empty for every triple above. This is not a license exception: a path
+# that does build rpm-pkg-count into a release target must not be added.
+exclude = ["rpm-pkg-count"]
 
 [advisories]
 version = 2
@@ -51,12 +58,6 @@ allow = [
     "Unicode-3.0",
     "Unlicense",
     "Zlib",
-]
-exceptions = [
-    # Linux package counting via libmacchina (`features = ["runtime"]` dlopens
-    # librpm). GPL-3.0-only code linked into an MIT binary; the licensing
-    # decision is tracked in issue #48. Listed so any *new* copyleft crate fails.
-    { allow = ["GPL-3.0-only"], crate = "rpm-pkg-count" },
 ]
 
 [bans]

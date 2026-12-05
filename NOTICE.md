@@ -7,11 +7,14 @@ reproduced here in accordance with their licenses.
 
 ## libmacchina (Macchina)
 
-purr links against [libmacchina](https://github.com/Macchina-CLI/libmacchina),
-the system-readout library behind [macchina](https://github.com/Macchina-CLI/macchina),
-which powers most of purr's probes (OS, kernel, uptime, packages, CPU, memory,
-battery, and more). Rather than forking, purr contributes probe performance
-improvements upstream to libmacchina so both projects benefit.
+On macOS and Windows, purr links against
+[libmacchina](https://github.com/Macchina-CLI/libmacchina), the system-readout
+library behind [macchina](https://github.com/Macchina-CLI/macchina), which
+powers most of purr's probes there (OS, kernel, uptime, packages, CPU, memory,
+battery, and more). Linux builds do not link libmacchina: purr's native Linux
+readouts follow its behaviour and the file paths it reads. Rather than forking,
+purr contributes probe performance improvements upstream to libmacchina so both
+projects benefit.
 
 libmacchina is distributed under the MIT License; see its
 [LICENSE](https://github.com/Macchina-CLI/libmacchina/blob/main/LICENSE.md).

@@ -99,7 +99,6 @@ clap = { version = "4.5.54", features = ["derive"] }
 crossterm = "0.28"
 directories = "6.0.0"
 lazy_static = "1.5.0"
-libmacchina = { version = "8.1.0", features = ["version"] }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.150"
 sysinfo = { version = "0.37.2", features = ["debug", "serde"] }
@@ -152,14 +151,25 @@ lto = "thin"
 [features]
 default = []
 example = []
-openwrt = ["libmacchina/openwrt"]
 profile = ["dep:tracing-chrome"]
 
+# libmacchina supplies the system readouts everywhere but Linux. Linux has
+# native readouts (src/linux), so the Linux binary carries no copyleft code
+# and loads no system library at runtime.
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+libmacchina = { version = "8.1.0", features = ["version"] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
-# `getsockopt(SO_PEERCRED)` for the native Wayland WM probe. Already in the
-# graph through sysinfo, zbus, and others, so it adds no crates.
+# System calls for the native Linux readouts (`sysinfo`, `getpwuid_r`,
+# `getifaddrs`, `getsockopt(SO_PEERCRED)`). Already in the graph through
+# sysinfo, zbus, and others, so it adds no crates.
 libc = "0.2.184"
 zbus = "5.16.0"
+
+# Builds real SQLite databases for the native rpmdb/Nix reader's tests. A
+# dev-dependency only: SQLite is compiled into test binaries, never into purr.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+sqlite = { version = "0.36.2", features = ["bundled"] }
 
 # IOKit bindings for the GPU probe. Both are already in the graph through
 # sysinfo, so they add no crates.

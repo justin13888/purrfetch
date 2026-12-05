@@ -27,13 +27,22 @@ covers what the binary does at runtime and how to verify the copy you deploy.
   when you run it.
 - **No privileges needed.** Run it as an unprivileged user. It requires no
   setuid, capabilities, or root.
+- **No runtime-loaded libraries.** The Linux binary links only glibc and
+  `libgcc_s`, and loads no other shared library itself: no `librpm`, no
+  `libsqlite3`, no `libwayland-client`. Every probe reads the kernel and
+  files directly or runs one of the commands below. (glibc itself may load
+  the host's NSS modules, e.g. for LDAP users, when purr looks up the
+  current user's name.)
 
 ### What it reads
 
 - Kernel and hardware state under `/proc` and `/sys`, `/etc/os-release`, and
   package databases (dpkg, rpm, pacman, and others) for the `Packages` count.
-  On RPM-based systems it loads the system `librpm` at runtime to count
-  packages.
+  On RPM-based systems it reads rpm's SQLite database
+  (`/var/lib/rpm/rpmdb.sqlite`) read-only, as Fedora and RHEL 9+ keep it.
+  Where there is none (older or other rpm database formats, as on openSUSE),
+  or its write-ahead log still holds changes, it runs `rpm -qa` instead.
+  `RUST_LOG=purr_lib=debug` logs which of the two it used and why.
 - The config file, if one exists, at the path `purr config-path` prints
   (`$XDG_CONFIG_HOME/purr/config.toml` on Linux). Pass `--no-config` to ignore
   it, or `--config <file>` to use a reviewed one.
@@ -58,10 +67,10 @@ the field empty.
 | Field | Command | Default preset |
 |---|---|---|
 | Shell | `<basename of $SHELL> --version` | yes |
-| WM | `xprop`, `wmctrl`, `head` (only when `XDG_SESSION_TYPE=x11`) | yes |
+| WM | `xprop`, `wmctrl` (only when `XDG_SESSION_TYPE=x11`) | yes |
 | DE | `plasmashell`, `gnome-shell`, `xfce4-session`, … `--version` (desktop sessions only) | yes |
 | Theme, Icons, WM Theme, Terminal Font, Font | `gsettings get …` (only if `gsettings` is installed) | yes |
-| Packages | `xbps-query`, `apk` (Void and Alpine only) | yes |
+| Packages | `rpm -qa` (RPM hosts without a readable `rpmdb.sqlite`), `xbps-query -l`, `apk info` (Void and Alpine only) | yes |
 | Java, Python, Node, Rust | `java -version`, `python3 --version` (or `python`), `node --version`, `rustc --version` | no (`--all` only) |
 
 On a headless server without a desktop installed, these programs are absent and

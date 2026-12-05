@@ -9,8 +9,8 @@ use std::{
 use tracing::{debug_span, instrument};
 
 #[cfg(not(target_os = "macos"))]
-use libmacchina::traits::{ShellFormat, ShellKind};
-use libmacchina::{
+use crate::readout::traits::{ShellFormat, ShellKind};
+use crate::readout::{
     BatteryReadout, GeneralReadout, KernelReadout, MemoryReadout, NetworkReadout, PackageReadout,
     ProductReadout,
     traits::{BatteryState, ReadoutError},
@@ -26,7 +26,7 @@ use crate::config::{
 };
 
 pub fn battery_readout() -> &'static BatteryReadout {
-    use libmacchina::traits::BatteryReadout as _;
+    use crate::readout::traits::BatteryReadout as _;
     static COMPUTATION: OnceLock<BatteryReadout> = OnceLock::new();
     COMPUTATION.get_or_init(|| {
         let _span = debug_span!("init_readout", kind = "battery").entered();
@@ -35,7 +35,7 @@ pub fn battery_readout() -> &'static BatteryReadout {
 }
 
 pub fn kernel_readout() -> &'static KernelReadout {
-    use libmacchina::traits::KernelReadout as _;
+    use crate::readout::traits::KernelReadout as _;
     static COMPUTATION: OnceLock<KernelReadout> = OnceLock::new();
     COMPUTATION.get_or_init(|| {
         let _span = debug_span!("init_readout", kind = "kernel").entered();
@@ -44,7 +44,7 @@ pub fn kernel_readout() -> &'static KernelReadout {
 }
 
 pub fn memory_readout() -> &'static MemoryReadout {
-    use libmacchina::traits::MemoryReadout as _;
+    use crate::readout::traits::MemoryReadout as _;
     static COMPUTATION: OnceLock<MemoryReadout> = OnceLock::new();
     COMPUTATION.get_or_init(|| {
         let _span = debug_span!("init_readout", kind = "memory").entered();
@@ -53,7 +53,7 @@ pub fn memory_readout() -> &'static MemoryReadout {
 }
 
 pub fn general_readout() -> &'static GeneralReadout {
-    use libmacchina::traits::GeneralReadout as _;
+    use crate::readout::traits::GeneralReadout as _;
     static COMPUTATION: OnceLock<GeneralReadout> = OnceLock::new();
     COMPUTATION.get_or_init(|| {
         let _span = debug_span!("init_readout", kind = "general").entered();
@@ -62,7 +62,7 @@ pub fn general_readout() -> &'static GeneralReadout {
 }
 
 pub fn product_readout() -> &'static ProductReadout {
-    use libmacchina::traits::ProductReadout as _;
+    use crate::readout::traits::ProductReadout as _;
     static COMPUTATION: OnceLock<ProductReadout> = OnceLock::new();
     COMPUTATION.get_or_init(|| {
         let _span = debug_span!("init_readout", kind = "product").entered();
@@ -71,7 +71,7 @@ pub fn product_readout() -> &'static ProductReadout {
 }
 
 pub fn package_readout() -> &'static PackageReadout {
-    use libmacchina::traits::PackageReadout as _;
+    use crate::readout::traits::PackageReadout as _;
     static COMPUTATION: OnceLock<PackageReadout> = OnceLock::new();
     COMPUTATION.get_or_init(|| {
         let _span = debug_span!("init_readout", kind = "package").entered();
@@ -80,7 +80,7 @@ pub fn package_readout() -> &'static PackageReadout {
 }
 
 pub fn network_readout() -> &'static NetworkReadout {
-    use libmacchina::traits::NetworkReadout as _;
+    use crate::readout::traits::NetworkReadout as _;
     static COMPUTATION: OnceLock<NetworkReadout> = OnceLock::new();
     COMPUTATION.get_or_init(|| {
         let _span = debug_span!("init_readout", kind = "network").entered();
@@ -468,7 +468,7 @@ fn is_display_controller_class(class: &str) -> bool {
 }
 
 /// Read names for every PCI display controller from udev's already-populated
-/// database. `None` requests the slower libmacchina fallback; this includes
+/// database. `None` requests the slower `pci.ids` fallback; this includes
 /// partial results so a missing udev record never silently drops a GPU.
 #[cfg(target_os = "linux")]
 fn linux_gpu_models_from_udev(
@@ -508,7 +508,7 @@ where
 
 #[cfg(target_os = "linux")]
 fn gpus_list() -> Result<Vec<String>, ProbeError> {
-    use libmacchina::traits::GeneralReadout as _;
+    use crate::readout::traits::GeneralReadout as _;
 
     let udev_models = {
         let _span = debug_span!("gpu_udev").entered();
@@ -518,7 +518,7 @@ fn gpus_list() -> Result<Vec<String>, ProbeError> {
         )
     };
     prefer_fast_gpu_models(udev_models, || {
-        let _span = debug_span!("gpu_libmacchina_fallback").entered();
+        let _span = debug_span!("gpu_pci_ids_fallback").entered();
         Ok(general_readout().gpus()?)
     })
 }
@@ -526,7 +526,7 @@ fn gpus_list() -> Result<Vec<String>, ProbeError> {
 /// Other platforms retain libmacchina's GPU implementation.
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn gpus_list() -> Result<Vec<String>, ProbeError> {
-    use libmacchina::traits::GeneralReadout as _;
+    use crate::readout::traits::GeneralReadout as _;
     Ok(general_readout().gpus()?)
 }
 
@@ -571,8 +571,8 @@ fn with_gtk_tag(value: &str, from_gsettings: bool) -> String {
 }
 
 /// Apply neofetch's window-manager renames (`*GNOME*Shell*` -> "Mutter",
-/// `*WINDOWMAKER*` -> "wmaker"). Done case-insensitively so libmacchina's
-/// lowercase process name "gnome-shell" maps to "Mutter" like neofetch.
+/// `*WINDOWMAKER*` -> "wmaker"). Done case-insensitively so the lowercase
+/// process name "gnome-shell" maps to "Mutter" like neofetch.
 fn normalize_wm(name: &str) -> String {
     let lower = name.to_ascii_lowercase();
     if lower.contains("gnome") && lower.contains("shell") {
@@ -584,121 +584,16 @@ fn normalize_wm(name: &str) -> String {
     }
 }
 
-/// Detect the running window manager, before neofetch's renames.
-///
-/// On Linux, `XDG_SESSION_TYPE` picks the path exactly as libmacchina's does:
-/// a Wayland session asks the compositor natively (see
-/// [`wayland_compositor_name`]); every other value is left to libmacchina,
-/// which runs `xprop`/`wmctrl` for `x11` and reports nothing otherwise.
-#[cfg(target_os = "linux")]
+/// Detect the running window manager, before neofetch's renames. On Linux
+/// the session type picks the method; see `linux::wm`.
 fn window_manager() -> Result<String, ProbeError> {
-    use libmacchina::traits::GeneralReadout as _;
-
-    let session = std::env::var_os("XDG_SESSION_TYPE");
-    if session.as_deref().is_some_and(is_wayland_session) {
-        let _span = debug_span!("wm_wayland").entered();
-        let socket = wayland_socket_path(
-            std::env::var_os("XDG_RUNTIME_DIR").as_deref(),
-            std::env::var_os("WAYLAND_DISPLAY").as_deref(),
-        )
-        .ok_or(ProbeError::MetricsUnavailable)?;
-        return wayland_compositor_name(&socket, std::path::Path::new("/proc"));
-    }
+    use crate::readout::traits::GeneralReadout as _;
     Ok(general_readout().window_manager()?)
-}
-
-#[cfg(not(target_os = "linux"))]
-fn window_manager() -> Result<String, ProbeError> {
-    use libmacchina::traits::GeneralReadout as _;
-    Ok(general_readout().window_manager()?)
-}
-
-/// Whether `XDG_SESSION_TYPE` names a Wayland session. libmacchina upper-cases
-/// only the first letter before comparing with "Wayland", so this accepts the
-/// same two spellings and nothing wider.
-#[cfg(target_os = "linux")]
-fn is_wayland_session(session_type: &std::ffi::OsStr) -> bool {
-    session_type == "wayland" || session_type == "Wayland"
-}
-
-/// Resolve the compositor's socket the way libwayland's
-/// `wl_display_connect(NULL)` does: `WAYLAND_DISPLAY` (default `wayland-0`),
-/// used as is when absolute, otherwise joined onto `XDG_RUNTIME_DIR`.
-#[cfg(target_os = "linux")]
-fn wayland_socket_path(
-    runtime_dir: Option<&std::ffi::OsStr>,
-    display: Option<&std::ffi::OsStr>,
-) -> Option<PathBuf> {
-    let display = std::path::Path::new(
-        display
-            .filter(|d| !d.is_empty())
-            .unwrap_or("wayland-0".as_ref()),
-    );
-    if display.is_absolute() {
-        return Some(display.to_path_buf());
-    }
-    let runtime_dir = runtime_dir.filter(|d| !d.is_empty())?;
-    Some(std::path::Path::new(runtime_dir).join(display))
-}
-
-/// Name the process serving the Wayland socket at `socket`: connect to it,
-/// read the peer's PID from the kernel (`SO_PEERCRED`), and read
-/// `<proc_root>/<pid>/comm`. Nothing is sent over the socket, so no Wayland
-/// protocol is spoken and no client library is loaded.
-#[cfg(target_os = "linux")]
-fn wayland_compositor_name(
-    socket: &std::path::Path,
-    proc_root: &std::path::Path,
-) -> Result<String, ProbeError> {
-    let stream = std::os::unix::net::UnixStream::connect(socket)
-        .map_err(|_| ProbeError::MetricsUnavailable)?;
-    let pid = peer_pid(&stream).ok_or(ProbeError::MetricsUnavailable)?;
-    let comm = std::fs::read_to_string(proc_root.join(pid.to_string()).join("comm"))
-        .map_err(|_| ProbeError::MetricsUnavailable)?;
-    let name = comm.strip_suffix('\n').unwrap_or(&comm);
-    if name.is_empty() {
-        return Err(ProbeError::MetricsUnavailable);
-    }
-    Ok(name.to_string())
-}
-
-/// The PID of the process at the other end of a connected Unix socket, or
-/// `None` when the kernel cannot report it. The kernel reports 0 when that
-/// process lives outside the caller's PID namespace (e.g. inside a container
-/// that mounts the host's Wayland socket), and its PID would name a different
-/// process in this namespace's `/proc`, so 0 is treated as unknown.
-#[cfg(target_os = "linux")]
-fn peer_pid(stream: &std::os::unix::net::UnixStream) -> Option<u32> {
-    use std::os::fd::AsRawFd;
-
-    let mut cred = libc::ucred {
-        pid: 0,
-        uid: 0,
-        gid: 0,
-    };
-    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
-    // SAFETY: the descriptor is open for the borrow of `stream`, and `cred`
-    // and `len` are valid for writes of the `ucred` size passed in `len`.
-    // `ucred` holds plain integers, so any bytes the kernel writes are a
-    // valid value.
-    let rc = unsafe {
-        libc::getsockopt(
-            stream.as_raw_fd(),
-            libc::SOL_SOCKET,
-            libc::SO_PEERCRED,
-            (&raw mut cred).cast(),
-            &mut len,
-        )
-    };
-    if rc != 0 || len as usize != std::mem::size_of::<libc::ucred>() {
-        return None;
-    }
-    u32::try_from(cred.pid).ok().filter(|&pid| pid != 0)
 }
 
 #[instrument(level = "debug")]
 fn detect_terminal_font() -> Result<String, ProbeError> {
-    use libmacchina::traits::GeneralReadout as _;
+    use crate::readout::traits::GeneralReadout as _;
     let terminal = general_readout()
         .terminal()
         .map_err(|_| ProbeError::MetricsUnavailable)?
@@ -882,15 +777,15 @@ impl From<ReadoutError> for ProbeError {
 
 impl From<ProbeType> for ProbeResultFunction {
     fn from(probe_type: ProbeType) -> Self {
-        use libmacchina::traits::BatteryReadout as _;
-        use libmacchina::traits::GeneralReadout as _;
-        use libmacchina::traits::KernelReadout as _;
+        use crate::readout::traits::BatteryReadout as _;
+        use crate::readout::traits::GeneralReadout as _;
+        use crate::readout::traits::KernelReadout as _;
         #[cfg(not(target_os = "macos"))]
-        use libmacchina::traits::MemoryReadout as _;
+        use crate::readout::traits::MemoryReadout as _;
         #[cfg(not(target_os = "macos"))]
-        use libmacchina::traits::NetworkReadout as _;
+        use crate::readout::traits::NetworkReadout as _;
         #[cfg(not(target_os = "macos"))]
-        use libmacchina::traits::PackageReadout as _;
+        use crate::readout::traits::PackageReadout as _;
 
         match probe_type {
             ProbeType::Host => Box::new(|| {
@@ -911,7 +806,7 @@ impl From<ProbeType> for ProbeResultFunction {
                         "macOS {version} {build}"
                     ))))
                 }
-                // libmacchina's `os_name` is unimplemented on Linux, so fall back to the
+                // The readouts' `os_name` is unimplemented on Linux, so fall back to the
                 // distribution pretty-name (e.g. "Fedora Linux 44 (Silverblue)"). The
                 // architecture and shorthand are applied later by `DistroOptions`.
                 #[cfg(not(target_os = "macos"))]
@@ -939,15 +834,15 @@ impl From<ProbeType> for ProbeResultFunction {
                 }
                 // neofetch sources the model from DMI sysfs — preferring the
                 // motherboard (`board_vendor`/`board_name`) over the chassis
-                // product, then strips dummy OEM placeholders. libmacchina only
-                // exposes the product name, so read the sysfs files directly and
-                // fall back to libmacchina when they're unavailable.
+                // product, then strips dummy OEM placeholders. The product
+                // readout only exposes the product name, so read the sysfs files
+                // directly and fall back to the readout when they're unavailable.
                 #[cfg(not(target_os = "macos"))]
                 {
                     #[cfg(target_os = "linux")]
-                    let raw = read_dmi_model().or_else(libmacchina_model);
+                    let raw = read_dmi_model().or_else(readout_model);
                     #[cfg(not(target_os = "linux"))]
-                    let raw = libmacchina_model();
+                    let raw = readout_model();
 
                     match raw.map(|s| clean_model(&s)).filter(|s| !s.is_empty()) {
                         Some(model) => Ok(ProbeResultValue::Single(ProbeValue::Model(
@@ -968,7 +863,6 @@ impl From<ProbeType> for ProbeResultFunction {
                     general_readout().uptime()?,
                 )))
             }),
-            // TODO: Test libmacchina packages() function for package manager hanging issues
             ProbeType::Packages => Box::new(|| {
                 let _span = debug_span!("pkg_count").entered();
                 // macOS: count MacPorts + Homebrew (Cellar) like neofetch;
@@ -1464,11 +1358,11 @@ fn read_dmi_model() -> Option<String> {
         .or_else(|| read("/tmp/sysinfo/model"))
 }
 
-/// libmacchina fallback for the host model (`vendor` + `product`), used when DMI
-/// sysfs is unavailable (e.g. on Windows).
+/// Product-readout fallback for the host model (`vendor` + `product`), used
+/// when DMI sysfs is unavailable (e.g. on Windows).
 #[cfg(not(target_os = "macos"))]
-fn libmacchina_model() -> Option<String> {
-    use libmacchina::traits::ProductReadout as _;
+fn readout_model() -> Option<String> {
+    use crate::readout::traits::ProductReadout as _;
     let pr = product_readout();
     match (pr.vendor().ok(), pr.product().ok()) {
         (Some(v), Some(p)) => Some(format!("{v} {p}")),
@@ -1516,7 +1410,7 @@ fn clean_model(model: &str) -> String {
 }
 
 pub fn format_cpu(model: &str, opts: &CpuOptions) -> String {
-    use libmacchina::traits::GeneralReadout as _;
+    use crate::readout::traits::GeneralReadout as _;
 
     let mut cpu = clean_cpu_model(model);
 
@@ -1971,7 +1865,7 @@ mod tests {
 
     #[test]
     fn wm_renames_match_neofetch() {
-        // libmacchina's lowercase "gnome-shell" -> "Mutter".
+        // The process name "gnome-shell" -> "Mutter".
         assert_eq!(normalize_wm("gnome-shell"), "Mutter");
         assert_eq!(normalize_wm("GNOME Shell"), "Mutter");
         assert_eq!(normalize_wm("WindowMaker"), "wmaker");
@@ -2293,178 +2187,6 @@ mod tests {
             let mut models = linux_gpu_models_from_udev(&pci, &udev).unwrap();
             models.sort();
             assert_eq!(models, ["Discrete GPU", "Integrated GPU"]);
-        }
-    }
-
-    #[cfg(target_os = "linux")]
-    mod linux_wayland {
-        use std::{
-            ffi::OsStr,
-            fs,
-            os::unix::net::{UnixListener, UnixStream},
-            path::{Path, PathBuf},
-            sync::atomic::{AtomicU64, Ordering},
-        };
-
-        use super::super::{
-            is_wayland_session, peer_pid, wayland_compositor_name, wayland_socket_path,
-        };
-
-        static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
-
-        /// The longest path a Unix socket can be bound to: `sun_path` is 108
-        /// bytes on Linux, one of which is the terminating NUL.
-        const MAX_SOCKET_PATH: usize = 107;
-
-        /// The socket name every test binds inside its tree.
-        const SOCKET_NAME: &str = "wayland-0";
-
-        /// A temporary directory standing in for both `XDG_RUNTIME_DIR` (it
-        /// holds the fake compositor's socket) and `/proc`.
-        struct TempTree(PathBuf);
-
-        impl TempTree {
-            fn new() -> Self {
-                let id = NEXT_TEMP.fetch_add(1, Ordering::Relaxed);
-                let name = format!("purrfetch-wl-test-{}-{id}", std::process::id());
-                let path = socket_parent(&std::env::temp_dir(), &name);
-                fs::create_dir_all(&path).unwrap();
-                Self(path)
-            }
-
-            fn socket(&self) -> PathBuf {
-                self.0.join(SOCKET_NAME)
-            }
-
-            /// Write `<root>/proc/<this test process's pid>/comm`: the fake
-            /// compositor's listener lives in this process, so the kernel
-            /// reports this PID as the socket's peer.
-            fn fake_proc(&self, comm: &str) -> PathBuf {
-                let proc_root = self.0.join("proc");
-                let dir = proc_root.join(std::process::id().to_string());
-                fs::create_dir_all(&dir).unwrap();
-                fs::write(dir.join("comm"), comm).unwrap();
-                proc_root
-            }
-        }
-
-        impl Drop for TempTree {
-            fn drop(&mut self) {
-                let _ = fs::remove_dir_all(&self.0);
-            }
-        }
-
-        /// `<temp_dir>/<name>`, unless a socket inside it would exceed
-        /// `MAX_SOCKET_PATH` (a long `TMPDIR`), in which case `/tmp/<name>`.
-        fn socket_parent(temp_dir: &Path, name: &str) -> PathBuf {
-            let preferred = temp_dir.join(name);
-            if preferred.join(SOCKET_NAME).as_os_str().len() <= MAX_SOCKET_PATH {
-                preferred
-            } else {
-                Path::new("/tmp").join(name)
-            }
-        }
-
-        #[test]
-        fn socket_parent_avoids_overlong_socket_paths() {
-            let name = "purrfetch-wl-test-1-0";
-            assert_eq!(
-                socket_parent(Path::new("/var/tmp"), name),
-                PathBuf::from("/var/tmp/purrfetch-wl-test-1-0")
-            );
-            let long = PathBuf::from(format!("/{}", "t".repeat(100)));
-            let parent = socket_parent(&long, name);
-            assert_eq!(parent, PathBuf::from("/tmp/purrfetch-wl-test-1-0"));
-            assert!(parent.join(SOCKET_NAME).as_os_str().len() <= MAX_SOCKET_PATH);
-        }
-
-        #[test]
-        fn wayland_gate_matches_libmacchina_spellings() {
-            assert!(is_wayland_session(OsStr::new("wayland")));
-            assert!(is_wayland_session(OsStr::new("Wayland")));
-            assert!(!is_wayland_session(OsStr::new("WAYLAND")));
-            assert!(!is_wayland_session(OsStr::new("x11")));
-            assert!(!is_wayland_session(OsStr::new("tty")));
-            assert!(!is_wayland_session(OsStr::new("")));
-        }
-
-        #[test]
-        fn socket_path_follows_libwayland_rules() {
-            let run = Some(OsStr::new("/run/user/1000"));
-            assert_eq!(
-                wayland_socket_path(run, Some(OsStr::new("wayland-1"))),
-                Some(PathBuf::from("/run/user/1000/wayland-1"))
-            );
-            // Unset or empty WAYLAND_DISPLAY defaults to wayland-0.
-            assert_eq!(
-                wayland_socket_path(run, None),
-                Some(PathBuf::from("/run/user/1000/wayland-0"))
-            );
-            assert_eq!(
-                wayland_socket_path(run, Some(OsStr::new(""))),
-                Some(PathBuf::from("/run/user/1000/wayland-0"))
-            );
-            // An absolute WAYLAND_DISPLAY is used as is, runtime dir or not.
-            assert_eq!(
-                wayland_socket_path(None, Some(OsStr::new("/tmp/wl.sock"))),
-                Some(PathBuf::from("/tmp/wl.sock"))
-            );
-            // A relative name needs XDG_RUNTIME_DIR.
-            assert_eq!(
-                wayland_socket_path(None, Some(OsStr::new("wayland-0"))),
-                None
-            );
-            assert_eq!(wayland_socket_path(Some(OsStr::new("")), None), None);
-        }
-
-        #[test]
-        fn names_the_process_serving_the_socket() {
-            let tree = TempTree::new();
-            let socket = tree.socket();
-            let _listener = UnixListener::bind(&socket).unwrap();
-            let proc_root = tree.fake_proc("sway\n");
-            assert_eq!(
-                wayland_compositor_name(&socket, &proc_root).unwrap(),
-                "sway"
-            );
-        }
-
-        #[test]
-        fn peer_pid_is_the_listening_process() {
-            let tree = TempTree::new();
-            let socket = tree.socket();
-            let _listener = UnixListener::bind(&socket).unwrap();
-            let stream = UnixStream::connect(&socket).unwrap();
-            assert_eq!(peer_pid(&stream), Some(std::process::id()));
-        }
-
-        #[test]
-        fn fails_without_a_listening_socket() {
-            let tree = TempTree::new();
-            let proc_root = tree.fake_proc("sway\n");
-            assert!(wayland_compositor_name(&tree.socket(), &proc_root).is_err());
-        }
-
-        #[test]
-        fn fails_when_the_peer_has_no_readable_comm() {
-            let tree = TempTree::new();
-            let socket = tree.socket();
-            let _listener = UnixListener::bind(&socket).unwrap();
-            assert!(wayland_compositor_name(&socket, &tree.0.join("proc")).is_err());
-            let proc_root = tree.fake_proc("\n");
-            assert!(wayland_compositor_name(&socket, &proc_root).is_err());
-        }
-
-        #[test]
-        fn real_proc_names_this_process() {
-            let tree = TempTree::new();
-            let socket = tree.socket();
-            let _listener = UnixListener::bind(&socket).unwrap();
-            let expected = fs::read_to_string("/proc/self/comm").unwrap();
-            assert_eq!(
-                wayland_compositor_name(&socket, Path::new("/proc")).unwrap(),
-                expected.trim_end_matches('\n')
-            );
         }
     }
 

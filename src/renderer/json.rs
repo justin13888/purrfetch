@@ -96,7 +96,7 @@ impl JsonRenderer {
 }
 
 fn live_identity() -> (Option<String>, Option<String>) {
-    use libmacchina::traits::GeneralReadout as _;
+    use crate::readout::traits::GeneralReadout as _;
 
     (
         general_readout().distribution().ok(),

@@ -1,4 +1,4 @@
-use libmacchina::traits::ReadoutError;
+use crate::readout::traits::ReadoutError;
 use thiserror::Error;
 use tracing::info_span;
 
