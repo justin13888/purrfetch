@@ -7,6 +7,67 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0](https://github.com/justin13888/purrfetch/compare/v1.1.0...v1.2.0) - 2026-12-05
+
+### Added
+
+- *(probe)* detect the Wayland compositor without libwayland-client
+- *(cli)* add self-upgrade command for script installs
+- *(installer)* add version-independent bootstrap installers
+- *(bench)* report peak RSS, cold span timings, and a budget verdict
+
+### Fixed
+
+- *(probe)* only query MPRIS over a local Unix-socket session bus
+- *(deps)* patch vulnerable and unsound crates in the lockfile
+- *(profile)* scope verbose logger setup to non-profile builds
+- *(cli)* scrub installer overrides from self-upgrade's environment
+- *(cli)* keep a working purr.exe during Windows self-upgrade
+- *(cli)* harden self-upgrade temp dir and resolve symlinked purr
+- *(cli)* keep -ExecutionPolicy Bypass for Windows self-upgrade
+- *(installer)* run PowerShell installers as script blocks
+- *(cli)* isolate Windows PowerShell from pwsh's module path
+
+### Other
+
+- *(linux)* replace libmacchina with native Linux readouts
+- *(server)* gate the WM probe on XDG_SESSION_TYPE, as libmacchina does
+- *(audit)* invoke the mise-pinned cargo-deny binary directly
+- move off the retired macos-14 runner image
+- *(server)* list the WM probe's display-server IPC and commands
+- *(audit)* run cargo-deny directly and link the license exception's issue
+- add a security policy and a server deployment guide
+- notify the maintainer of new dependency advisories
+- pin and harden the GitHub Actions supply chain
+- gate dependencies with cargo-deny and lock dev-tool checksums
+- remove the unreleased self-upgrade command
+- *(man)* stop embedding the release version in purr.1
+- drop package.homepage redundant with repository
+- *(deps)* drop unused humansize and tracing-appender
+- run every check through mise tasks
+- *(mise)* deny warnings in check tasks and add aggregate check/ci tasks
+- *(config)* reformat probe_options! calls for rustfmt 1.11
+- Merge branch 'chore/drop-rust-version'
+- drop rust-version
+- *(profile)* keep line tables only in dev builds
+- Merge pull request #44 from justin13888/perf/43-macos-gpu-iokit
+- *(bench)* record macOS run after the IOKit GPU probe
+- note that cargo-installed self-upgrade builds are refused
+- describe self-upgrade's safeguards and the pinned installer hashes
+- *(cli)* cover self-upgrade refusals and pin bootstrap hashes
+- *(cli)* inject self-upgrade's exe, env, and side effects
+- *(gpu)* read macOS GPU names from IOKit instead of system_profiler
+- Merge remote-tracking branch 'origin/master' into feat/self-upgrade
+- *(release)* pin setup-homebrew to its main branch
+- *(bench)* record macOS reference results
+- note self-upgrade ships after 1.1.0
+- document self-upgrade and bootstrap installers
+- *(release)* publish and smoke-test bootstrap installers
+- *(bench)* record provisional Linux results and cite them in the README
+- *(bench)* add a weekly report-only benchmark workflow
+- *(bench)* run bench-compare's tests in mise run test
+- Add support for Vylen Linux
+
 ## [1.1.0](https://github.com/justin13888/purrfetch/compare/v1.0.2...v1.1.0) - 2026-07-26
 
 ### Added
