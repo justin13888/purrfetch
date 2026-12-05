@@ -135,7 +135,7 @@ impl NeofetchRenderer {
         if let Some(preset) = self.demo {
             return Ok((preset.username.to_string(), preset.hostname.to_string()));
         }
-        use libmacchina::traits::GeneralReadout as _;
+        use crate::readout::traits::GeneralReadout as _;
         let username = general_readout().username()?;
         let hostname = title_hostname(general_readout().hostname()?, self.config.title_fqdn);
         Ok((username, hostname))
@@ -151,7 +151,7 @@ impl NeofetchRenderer {
         if let Some(preset) = self.demo {
             return preset.distro.to_string();
         }
-        use libmacchina::traits::GeneralReadout as _;
+        use crate::readout::traits::GeneralReadout as _;
         general_readout()
             .distribution()
             .or_else(|_| general_readout().os_name())

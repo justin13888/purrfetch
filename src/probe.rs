@@ -9,8 +9,8 @@ use std::{
 use tracing::{debug_span, instrument};
 
 #[cfg(not(target_os = "macos"))]
-use libmacchina::traits::{ShellFormat, ShellKind};
-use libmacchina::{
+use crate::readout::traits::{ShellFormat, ShellKind};
+use crate::readout::{
     BatteryReadout, GeneralReadout, KernelReadout, MemoryReadout, NetworkReadout, PackageReadout,
     ProductReadout,
     traits::{BatteryState, ReadoutError},
@@ -26,7 +26,7 @@ use crate::config::{
 };
 
 pub fn battery_readout() -> &'static BatteryReadout {
-    use libmacchina::traits::BatteryReadout as _;
+    use crate::readout::traits::BatteryReadout as _;
     static COMPUTATION: OnceLock<BatteryReadout> = OnceLock::new();
     COMPUTATION.get_or_init(|| {
         let _span = debug_span!("init_readout", kind = "battery").entered();
@@ -35,7 +35,7 @@ pub fn battery_readout() -> &'static BatteryReadout {
 }
 
 pub fn kernel_readout() -> &'static KernelReadout {
-    use libmacchina::traits::KernelReadout as _;
+    use crate::readout::traits::KernelReadout as _;
     static COMPUTATION: OnceLock<KernelReadout> = OnceLock::new();
     COMPUTATION.get_or_init(|| {
         let _span = debug_span!("init_readout", kind = "kernel").entered();
@@ -44,7 +44,7 @@ pub fn kernel_readout() -> &'static KernelReadout {
 }
 
 pub fn memory_readout() -> &'static MemoryReadout {
-    use libmacchina::traits::MemoryReadout as _;
+    use crate::readout::traits::MemoryReadout as _;
     static COMPUTATION: OnceLock<MemoryReadout> = OnceLock::new();
     COMPUTATION.get_or_init(|| {
         let _span = debug_span!("init_readout", kind = "memory").entered();
@@ -53,7 +53,7 @@ pub fn memory_readout() -> &'static MemoryReadout {
 }
 
 pub fn general_readout() -> &'static GeneralReadout {
-    use libmacchina::traits::GeneralReadout as _;
+    use crate::readout::traits::GeneralReadout as _;
     static COMPUTATION: OnceLock<GeneralReadout> = OnceLock::new();
     COMPUTATION.get_or_init(|| {
         let _span = debug_span!("init_readout", kind = "general").entered();
@@ -62,7 +62,7 @@ pub fn general_readout() -> &'static GeneralReadout {
 }
 
 pub fn product_readout() -> &'static ProductReadout {
-    use libmacchina::traits::ProductReadout as _;
+    use crate::readout::traits::ProductReadout as _;
     static COMPUTATION: OnceLock<ProductReadout> = OnceLock::new();
     COMPUTATION.get_or_init(|| {
         let _span = debug_span!("init_readout", kind = "product").entered();
@@ -71,7 +71,7 @@ pub fn product_readout() -> &'static ProductReadout {
 }
 
 pub fn package_readout() -> &'static PackageReadout {
-    use libmacchina::traits::PackageReadout as _;
+    use crate::readout::traits::PackageReadout as _;
     static COMPUTATION: OnceLock<PackageReadout> = OnceLock::new();
     COMPUTATION.get_or_init(|| {
         let _span = debug_span!("init_readout", kind = "package").entered();
@@ -80,7 +80,7 @@ pub fn package_readout() -> &'static PackageReadout {
 }
 
 pub fn network_readout() -> &'static NetworkReadout {
-    use libmacchina::traits::NetworkReadout as _;
+    use crate::readout::traits::NetworkReadout as _;
     static COMPUTATION: OnceLock<NetworkReadout> = OnceLock::new();
     COMPUTATION.get_or_init(|| {
         let _span = debug_span!("init_readout", kind = "network").entered();
@@ -508,7 +508,7 @@ where
 
 #[cfg(target_os = "linux")]
 fn gpus_list() -> Result<Vec<String>, ProbeError> {
-    use libmacchina::traits::GeneralReadout as _;
+    use crate::readout::traits::GeneralReadout as _;
 
     let udev_models = {
         let _span = debug_span!("gpu_udev").entered();
@@ -526,7 +526,7 @@ fn gpus_list() -> Result<Vec<String>, ProbeError> {
 /// Other platforms retain libmacchina's GPU implementation.
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn gpus_list() -> Result<Vec<String>, ProbeError> {
-    use libmacchina::traits::GeneralReadout as _;
+    use crate::readout::traits::GeneralReadout as _;
     Ok(general_readout().gpus()?)
 }
 
@@ -592,7 +592,7 @@ fn normalize_wm(name: &str) -> String {
 /// which runs `xprop`/`wmctrl` for `x11` and reports nothing otherwise.
 #[cfg(target_os = "linux")]
 fn window_manager() -> Result<String, ProbeError> {
-    use libmacchina::traits::GeneralReadout as _;
+    use crate::readout::traits::GeneralReadout as _;
 
     let session = std::env::var_os("XDG_SESSION_TYPE");
     if session.as_deref().is_some_and(is_wayland_session) {
@@ -609,7 +609,7 @@ fn window_manager() -> Result<String, ProbeError> {
 
 #[cfg(not(target_os = "linux"))]
 fn window_manager() -> Result<String, ProbeError> {
-    use libmacchina::traits::GeneralReadout as _;
+    use crate::readout::traits::GeneralReadout as _;
     Ok(general_readout().window_manager()?)
 }
 
@@ -698,7 +698,7 @@ fn peer_pid(stream: &std::os::unix::net::UnixStream) -> Option<u32> {
 
 #[instrument(level = "debug")]
 fn detect_terminal_font() -> Result<String, ProbeError> {
-    use libmacchina::traits::GeneralReadout as _;
+    use crate::readout::traits::GeneralReadout as _;
     let terminal = general_readout()
         .terminal()
         .map_err(|_| ProbeError::MetricsUnavailable)?
@@ -882,15 +882,15 @@ impl From<ReadoutError> for ProbeError {
 
 impl From<ProbeType> for ProbeResultFunction {
     fn from(probe_type: ProbeType) -> Self {
-        use libmacchina::traits::BatteryReadout as _;
-        use libmacchina::traits::GeneralReadout as _;
-        use libmacchina::traits::KernelReadout as _;
+        use crate::readout::traits::BatteryReadout as _;
+        use crate::readout::traits::GeneralReadout as _;
+        use crate::readout::traits::KernelReadout as _;
         #[cfg(not(target_os = "macos"))]
-        use libmacchina::traits::MemoryReadout as _;
+        use crate::readout::traits::MemoryReadout as _;
         #[cfg(not(target_os = "macos"))]
-        use libmacchina::traits::NetworkReadout as _;
+        use crate::readout::traits::NetworkReadout as _;
         #[cfg(not(target_os = "macos"))]
-        use libmacchina::traits::PackageReadout as _;
+        use crate::readout::traits::PackageReadout as _;
 
         match probe_type {
             ProbeType::Host => Box::new(|| {
@@ -1468,7 +1468,7 @@ fn read_dmi_model() -> Option<String> {
 /// sysfs is unavailable (e.g. on Windows).
 #[cfg(not(target_os = "macos"))]
 fn libmacchina_model() -> Option<String> {
-    use libmacchina::traits::ProductReadout as _;
+    use crate::readout::traits::ProductReadout as _;
     let pr = product_readout();
     match (pr.vendor().ok(), pr.product().ok()) {
         (Some(v), Some(p)) => Some(format!("{v} {p}")),
@@ -1516,7 +1516,7 @@ fn clean_model(model: &str) -> String {
 }
 
 pub fn format_cpu(model: &str, opts: &CpuOptions) -> String {
-    use libmacchina::traits::GeneralReadout as _;
+    use crate::readout::traits::GeneralReadout as _;
 
     let mut cpu = clean_cpu_model(model);
 
