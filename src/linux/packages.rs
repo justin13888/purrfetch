@@ -226,26 +226,57 @@ fn rpm_plan(dirs: &[&Path]) -> RpmPlan {
     }
 }
 
-/// Installed rpm packages. Logs which source answered and why, so a wrong
-/// or missing count can be traced from `RUST_LOG=purr_lib=debug` output.
+/// Installed rpm packages, from the system's rpm database directories and
+/// the `rpm` on `PATH`.
 fn count_rpm() -> Option<usize> {
-    let dirs = RPM_DB_DIRS.map(Path::new);
-    let reason = match rpm_plan(&dirs) {
+    count_rpm_in(&RPM_DB_DIRS.map(Path::new), "rpm").count
+}
+
+/// What [`count_rpm_in`] answered, and the source it logged as answering.
+#[derive(Debug, PartialEq, Eq)]
+struct RpmCount {
+    count: Option<usize>,
+    source: RpmSource,
+}
+
+/// Which source [`count_rpm_in`] used, as its log lines name it.
+#[derive(Debug, PartialEq, Eq)]
+enum RpmSource {
+    /// No rpm database under the searched directories.
+    Absent,
+    /// The `rpmdb.sqlite` file was read directly.
+    Sqlite,
+    /// `rpm -qa` was run, for this logged reason.
+    Command(String),
+}
+
+/// Count rpm packages from the databases under `dirs`, running `rpm` (with
+/// the fixed arguments `-qa`) when they cannot be read directly. Logs which
+/// source answered and why, so a wrong or missing count can be traced from
+/// `RUST_LOG=purr_lib=debug` output.
+fn count_rpm_in(dirs: &[&Path], rpm: &str) -> RpmCount {
+    let reason = match rpm_plan(dirs) {
         RpmPlan::Absent => {
-            debug!(dirs = ?RPM_DB_DIRS, "rpm: no rpm database; not counting");
-            return None;
+            debug!(?dirs, "rpm: no rpm database; not counting");
+            return RpmCount {
+                count: None,
+                source: RpmSource::Absent,
+            };
         }
         RpmPlan::Sqlite(db) => match count_rpmdb_sqlite(&db) {
             Ok(n) => {
                 debug!(source = "sqlite", path = %db.display(), count = n, "rpm: counted packages");
-                return Some(n);
+                return RpmCount {
+                    count: Some(n),
+                    source: RpmSource::Sqlite,
+                };
             }
             Err(error) => format!("reading {} failed: {error}", db.display()),
         },
         RpmPlan::Command(reason) => reason,
     };
     info!(source = "rpm -qa", %reason, "rpm: falling back to `rpm -qa`");
-    let count = count_command_lines("rpm", &["-qa"]);
+    let count = count_command_lines(rpm, &["-qa"]);
     match count {
         Some(n) => debug!(source = "rpm -qa", count = n, "rpm: counted packages"),
         None => warn!(
@@ -253,7 +284,10 @@ fn count_rpm() -> Option<usize> {
             "rpm: `rpm -qa` failed or listed nothing; leaving rpm out"
         ),
     }
-    count
+    RpmCount {
+        count,
+        source: RpmSource::Command(reason),
+    }
 }
 
 /// rpm writes one `Installtid` row per installed header, so its row count is
@@ -366,6 +400,58 @@ mod tests {
     fn plans_nothing_without_an_rpm_database() {
         let root = TempDir::new();
         assert_eq!(rpm_plan(&[&root.0.join("missing")]), RpmPlan::Absent);
+    }
+
+    /// A program that cannot be run, standing in for a missing `rpm`.
+    const NO_RPM: &str = "/nonexistent/purrfetch-test-rpm";
+
+    #[test]
+    fn counts_rpm_from_sqlite_without_running_rpm() {
+        let root = TempDir::new();
+        rpmdb(&root.0, 4);
+        assert_eq!(
+            count_rpm_in(&[&root.0], NO_RPM),
+            RpmCount {
+                count: Some(4),
+                source: RpmSource::Sqlite,
+            }
+        );
+    }
+
+    #[test]
+    fn falls_back_to_rpm_when_the_sqlite_read_fails() {
+        let root = TempDir::new();
+        let db = root.0.join("rpmdb.sqlite");
+        fs::write(&db, b"not an SQLite database").unwrap();
+        assert_eq!(rpm_plan(&[&root.0]), RpmPlan::Sqlite(db.clone()));
+
+        // `echo -qa` prints its argument: one line, so one "package".
+        let counted = count_rpm_in(&[&root.0], "echo");
+        assert_eq!(counted.count, Some(1));
+        let RpmSource::Command(reason) = counted.source else {
+            panic!("expected the rpm -qa fallback, got {:?}", counted.source);
+        };
+        assert!(
+            reason.starts_with(&format!("reading {} failed: ", db.display())),
+            "{reason}"
+        );
+
+        // A fallback whose `rpm` cannot run leaves rpm out, still naming why.
+        let missing = count_rpm_in(&[&root.0], NO_RPM);
+        assert_eq!(missing.count, None);
+        assert!(matches!(missing.source, RpmSource::Command(r) if r == reason));
+    }
+
+    #[test]
+    fn counts_no_rpm_without_a_database() {
+        let root = TempDir::new();
+        assert_eq!(
+            count_rpm_in(&[&root.0.join("missing")], "echo"),
+            RpmCount {
+                count: None,
+                source: RpmSource::Absent,
+            }
+        );
     }
 
     #[test]
