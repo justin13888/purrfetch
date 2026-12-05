@@ -64,9 +64,10 @@ the wait or the abandonware.** If you're choosing a fetch tool:
   broader module set. purr trades that breadth for neofetch-style TOML/flag
   compatibility, a smaller single binary, and memory safety (Rust).
 - **[macchina](https://github.com/Macchina-CLI/macchina)** — a minimal,
-  aesthetics-focused fetch tool in Rust with its own distinct look. purr shares
+  aesthetics-focused fetch tool in Rust with its own distinct look. purr uses
   its probe engine ([libmacchina](https://github.com/Macchina-CLI/libmacchina))
-  but targets neofetch's look and configuration surface instead.
+  on macOS and Windows but targets neofetch's look and configuration surface
+  instead.
 
 What purr deliberately does **not** do: neofetch's arbitrary-bash `print_info`
 scripting, its 60+ package-manager matrix, or the w3m-era image backends
@@ -341,7 +342,7 @@ comparison weekly on Linux and macOS runners as an indicative, non-blocking repo
 
 #### Probe microbenchmarks (criterion)
 
-Benchmarks each probe individually, grouped by expected cost (fast, I/O-heavy, subprocess). Also measures the cold construction cost of each `libmacchina` readout.
+Benchmarks each probe individually, grouped by expected cost (fast, I/O-heavy, subprocess). Also measures the cold construction cost of each system readout (native on Linux, `libmacchina` elsewhere).
 
 ```bash
 cargo bench
@@ -391,7 +392,10 @@ Q: Why not contribute to an existing fetch tool?
 A: I want to start from a clean state, including the features the community wants, and make it run well across the supported Linux, macOS, and Windows targets.
 
 Q: What does purr use to fetch metrics under the hood?
-A: purr uses the `libmacchina` crate for most system-related info, plus native probes (GPU driver, GTK font, MPRIS now-playing, …) and a neofetch-compatible renderer on top.
+A: On Linux, purr reads the system itself (`/proc`, `/sys`, and package databases). On macOS and Windows it uses the `libmacchina` crate for most system-related info. Native probes (GPU driver, GTK font, MPRIS now-playing, …) and a neofetch-compatible renderer sit on top.
+
+Q: Why does purr implement some probes itself instead of using an existing library?
+A: purr is MIT-licensed and ships as one self-contained binary, so every library it links becomes part of what you run and redistribute. Where a library would add code under a license that doesn't fit MIT, or load system libraries at runtime, purr implements the probe itself. For example, purr counts RPM packages by reading rpm's SQLite database directly, because the library it used before linked GPL-3.0 code into Linux builds.
 
 Q: Why threads instead of an async runtime?
 A: Each probe runs on its own scoped OS thread and streams its result to the renderer as it completes. Probes are dominated by blocking syscalls and subprocesses, so an async runtime (tokio, smol, …) would add binary size and complexity without improving wall-clock time — the slowest probe bounds the run either way.
@@ -415,7 +419,8 @@ purr stands on two projects in particular:
   from neofetch, along with its field-formatting behavior. Thank you, Dylan
   Araps and the neofetch contributors.
 - **[macchina](https://github.com/Macchina-CLI/macchina) / [libmacchina](https://github.com/Macchina-CLI/libmacchina)** —
-  libmacchina powers most of purr's probes. Instead of forking, purr pushes
+  libmacchina powers most of purr's probes on macOS and Windows, and purr's
+  native Linux readouts follow its behavior. Instead of forking, purr pushes
   probe performance tweaks upstream to libmacchina directly, so improvements
   land in both projects.
 
