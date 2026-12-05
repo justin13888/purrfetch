@@ -25,7 +25,7 @@ below with rationale, so the parity claim stays honest and auditable. Legend:
 | resolution | 🟡 | shown; `refresh_rate` option exists but the Hz data source is not yet wired |
 | DE | ✅ | `de_version` (GNOME/Plasma/Xfce/MATE/Cinnamon/Budgie/LXQt); ` (Wayland)` suffix on Wayland sessions |
 | WM / WM theme | ✅ | `gnome-shell`→`Mutter` rename (and `wmaker`) like neofetch |
-| theme / icons / font | ✅ | GTK via gsettings + GTK3 ini; appends neofetch's `[GTK2/3]` (gsettings) / `[GTK3]` (ini) tag. Per-DE gtk2≠gtk3 split is not separately probed (font tag not applied — font is opt-in) |
+| theme / icons / font | ✅ | GTK via gsettings + GTK3 ini, only with `DISPLAY` or `WAYLAND_DISPLAY` set (neofetch needs `$DISPLAY`); appends neofetch's `[GTK2/3]` (gsettings) / `[GTK3]` (ini) tag. Per-DE gtk2≠gtk3 split is not separately probed (font tag not applied — font is opt-in) |
 | terminal / terminal font | ✅ | |
 | CPU | ✅ | `cpu_brand`, `cpu_cores` (logical/physical/off), `cpu_speed`, `speed_type`, `speed_shorthand`; full neofetch model-string cleanup (drops "Core", "with Radeon … Graphics", core counts, etc.) |
 | CPU temperature | ⏸ | deferred — off by default in neofetch, platform-fiddly (hwmon/thermal) |
