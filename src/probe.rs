@@ -547,11 +547,41 @@ fn parse_ini_key(path: &std::path::Path, key: &str) -> Result<String, ProbeError
     Err(ProbeError::MetricsUnavailable)
 }
 
+/// Whether a graphical session is reachable from this process. neofetch reads
+/// GTK themes only when `$DISPLAY` is set (`get_style`) and a WM theme only
+/// once it has found a WM (`get_wm_theme`), so SSH and console logins show
+/// neither. `WAYLAND_DISPLAY` counts too, so Wayland desktops without Xwayland
+/// keep their theme.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn in_graphical_session(
+    display: Option<&std::ffi::OsStr>,
+    wayland_display: Option<&std::ffi::OsStr>,
+) -> bool {
+    [display, wayland_display]
+        .into_iter()
+        .flatten()
+        .any(|value| !value.is_empty())
+}
+
+/// Fail the theme probes outside a graphical session, before they spawn
+/// `gsettings` or read GTK settings that no display is using.
+fn require_graphical_session() -> Result<(), ProbeError> {
+    #[cfg(all(unix, not(target_os = "macos")))]
+    if !in_graphical_session(
+        std::env::var_os("DISPLAY").as_deref(),
+        std::env::var_os("WAYLAND_DISPLAY").as_deref(),
+    ) {
+        return Err(ProbeError::MetricsUnavailable);
+    }
+    Ok(())
+}
+
 /// Resolve a GTK theme/icon setting and append neofetch's `[GTK…]` version tag
 /// (`get_style` with the default `gtk_shorthand=off`). GNOME-style DEs expose a
 /// single value via gsettings that neofetch treats as both GTK2 and GTK3
 /// (`[GTK2/3]`); the gtk-3.0 ini fallback yields `[GTK3]`.
 fn gtk_style(gsettings_key: &str, ini_key: &str) -> Result<String, ProbeError> {
+    require_graphical_session()?;
     if let Ok(v) = gsettings_get("org.gnome.desktop.interface", gsettings_key) {
         return Ok(with_gtk_tag(&v, true));
     }
@@ -938,6 +968,7 @@ impl From<ProbeType> for ProbeResultFunction {
                 // Fallback: parse GTK3 settings.ini
                 #[cfg(not(target_os = "macos"))]
                 {
+                    require_graphical_session()?;
                     let theme = gsettings_get("org.gnome.desktop.wm.preferences", "theme")
                         .or_else(|_| {
                             let home = std::env::var("HOME")
@@ -1862,6 +1893,22 @@ mod tests {
         assert!(!is_local_bus_address(""));
     }
     use crate::config::{CoresMode, CpuOptions};
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[test]
+    fn theme_probes_need_a_display() {
+        use super::in_graphical_session;
+        use std::ffi::OsStr;
+        // SSH and console logins: neither variable set, or set but empty.
+        assert!(!in_graphical_session(None, None));
+        assert!(!in_graphical_session(
+            Some(OsStr::new("")),
+            Some(OsStr::new(""))
+        ));
+        // X11 (or Xwayland), and Wayland without Xwayland.
+        assert!(in_graphical_session(Some(OsStr::new(":0")), None));
+        assert!(in_graphical_session(None, Some(OsStr::new("wayland-0"))));
+    }
 
     #[test]
     fn wm_renames_match_neofetch() {
