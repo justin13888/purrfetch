@@ -2312,6 +2312,13 @@ mod tests {
 
         static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
 
+        /// The longest path a Unix socket can be bound to: `sun_path` is 108
+        /// bytes on Linux, one of which is the terminating NUL.
+        const MAX_SOCKET_PATH: usize = 107;
+
+        /// The socket name every test binds inside its tree.
+        const SOCKET_NAME: &str = "wayland-0";
+
         /// A temporary directory standing in for both `XDG_RUNTIME_DIR` (it
         /// holds the fake compositor's socket) and `/proc`.
         struct TempTree(PathBuf);
@@ -2319,10 +2326,14 @@ mod tests {
         impl TempTree {
             fn new() -> Self {
                 let id = NEXT_TEMP.fetch_add(1, Ordering::Relaxed);
-                let path = std::env::temp_dir()
-                    .join(format!("purrfetch-wl-test-{}-{id}", std::process::id()));
+                let name = format!("purrfetch-wl-test-{}-{id}", std::process::id());
+                let path = socket_parent(&std::env::temp_dir(), &name);
                 fs::create_dir_all(&path).unwrap();
                 Self(path)
+            }
+
+            fn socket(&self) -> PathBuf {
+                self.0.join(SOCKET_NAME)
             }
 
             /// Write `<root>/proc/<this test process's pid>/comm`: the fake
@@ -2341,6 +2352,30 @@ mod tests {
             fn drop(&mut self) {
                 let _ = fs::remove_dir_all(&self.0);
             }
+        }
+
+        /// `<temp_dir>/<name>`, unless a socket inside it would exceed
+        /// `MAX_SOCKET_PATH` (a long `TMPDIR`), in which case `/tmp/<name>`.
+        fn socket_parent(temp_dir: &Path, name: &str) -> PathBuf {
+            let preferred = temp_dir.join(name);
+            if preferred.join(SOCKET_NAME).as_os_str().len() <= MAX_SOCKET_PATH {
+                preferred
+            } else {
+                Path::new("/tmp").join(name)
+            }
+        }
+
+        #[test]
+        fn socket_parent_avoids_overlong_socket_paths() {
+            let name = "purrfetch-wl-test-1-0";
+            assert_eq!(
+                socket_parent(Path::new("/var/tmp"), name),
+                PathBuf::from("/var/tmp/purrfetch-wl-test-1-0")
+            );
+            let long = PathBuf::from(format!("/{}", "t".repeat(100)));
+            let parent = socket_parent(&long, name);
+            assert_eq!(parent, PathBuf::from("/tmp/purrfetch-wl-test-1-0"));
+            assert!(parent.join(SOCKET_NAME).as_os_str().len() <= MAX_SOCKET_PATH);
         }
 
         #[test]
@@ -2385,7 +2420,7 @@ mod tests {
         #[test]
         fn names_the_process_serving_the_socket() {
             let tree = TempTree::new();
-            let socket = tree.0.join("wayland-0");
+            let socket = tree.socket();
             let _listener = UnixListener::bind(&socket).unwrap();
             let proc_root = tree.fake_proc("sway\n");
             assert_eq!(
@@ -2397,7 +2432,7 @@ mod tests {
         #[test]
         fn peer_pid_is_the_listening_process() {
             let tree = TempTree::new();
-            let socket = tree.0.join("wayland-0");
+            let socket = tree.socket();
             let _listener = UnixListener::bind(&socket).unwrap();
             let stream = UnixStream::connect(&socket).unwrap();
             assert_eq!(peer_pid(&stream), Some(std::process::id()));
@@ -2407,13 +2442,13 @@ mod tests {
         fn fails_without_a_listening_socket() {
             let tree = TempTree::new();
             let proc_root = tree.fake_proc("sway\n");
-            assert!(wayland_compositor_name(&tree.0.join("wayland-0"), &proc_root).is_err());
+            assert!(wayland_compositor_name(&tree.socket(), &proc_root).is_err());
         }
 
         #[test]
         fn fails_when_the_peer_has_no_readable_comm() {
             let tree = TempTree::new();
-            let socket = tree.0.join("wayland-0");
+            let socket = tree.socket();
             let _listener = UnixListener::bind(&socket).unwrap();
             assert!(wayland_compositor_name(&socket, &tree.0.join("proc")).is_err());
             let proc_root = tree.fake_proc("\n");
@@ -2423,7 +2458,7 @@ mod tests {
         #[test]
         fn real_proc_names_this_process() {
             let tree = TempTree::new();
-            let socket = tree.0.join("wayland-0");
+            let socket = tree.socket();
             let _listener = UnixListener::bind(&socket).unwrap();
             let expected = fs::read_to_string("/proc/self/comm").unwrap();
             assert_eq!(
