@@ -1,0 +1,38 @@
+# vibe-check configuration (side-by-side trial of v0.2.0-rc.1). Mirrors what
+# .github/workflows/ci.yml gates on; every key is documented by `vibe-check schema`.
+version = 1
+
+# .mise/locks holds mise's lock data for task-scoped tools (a pyproject.toml for
+# pipx:hyfetch), not a Python project of this repository.
+ignore-paths = [".mise"]
+
+[rust]
+fmt = true            # ci.yml fmt-check
+clippy = true         # ci.yml lint-check (three feature legs; --all-features covers their union)
+test = "cargo"        # ci.yml test uses cargo test, not nextest
+features = "all"      # doc-check builds with every feature (example,profile)
+docs = true           # ci.yml doc-check
+deny = true           # ci.yml deny (bans, licenses, sources)
+advisories = true     # ci.yml deny (advisories)
+msrv = false          # no rust-version declared
+semver = false
+powerset = false
+unused-deps = false
+
+[repo]
+commits = "conventional"   # ci.yml commit-check (convco)
+actions = ["zizmor"]       # ci.yml actions-check; the repository runs no actionlint
+shell = []                 # the repository runs no shellcheck
+toml = "none"              # the repository runs no taplo
+typos = false              # the repository runs no spell check
+deps = "none"              # advisories already come from cargo-deny (rust.advisories)
+
+# ci.yml man-check
+[[repo.freshness]]
+name = "man"
+command = ["cargo", "run", "--locked", "--quiet", "--example", "gen-man"]
+
+# ci.yml completions-check
+[[repo.freshness]]
+name = "completions"
+command = ["cargo", "run", "--locked", "--quiet", "--example", "gen-completions"]

@@ -1,0 +1,25 @@
+# Non-required, side-by-side trial of vibe-check v0.2.0-rc.1 next to ci.yml.
+# Tracked by the "Replace existing CI with vibe-check" issue; it gates nothing.
+name: vibe-check trial
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  vibe-check:
+    name: vibe-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Install the rust-toolchain.toml pin up front, so parallel checks do not
+      # race rustup's first-time component install.
+      - run: rustup toolchain install
+      - uses: getkono/vibe-check@decf322ee2615905e007f62b74ebf421f0c61968 # v0.2.0-rc.1
