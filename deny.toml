@@ -34,8 +34,6 @@ ignore = [
     # libmacchina, on Windows. Removed by a libmacchina release that drops wmi
     # 0.12, which is not a security upgrade.
     { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained; Windows-only via libmacchina -> wmi, no vulnerability" },
-    # Unmaintained, no vulnerability. Pulled by futures-util 0.3 (wmi, Windows).
-    { id = "RUSTSEC-2026-0441", reason = "pin-utils unmaintained; via futures-util (Windows-only), no vulnerability" },
     # Unmaintained, no vulnerability. zbus 5.x's own D-Bus type crates, used
     # only by the opt-in Song (MPRIS) probe on Linux.
     { id = "RUSTSEC-2026-0370", reason = "zvariant unmaintained; zbus 5 dependency for the opt-in Song probe, no vulnerability" },

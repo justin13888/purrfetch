@@ -1,7 +1,7 @@
 # Dev tooling for purr. Run `mise install` to provision everything below and install git hooks.
 # Rust itself is managed by rust-toolchain.toml, not mise.
 [tools]
-hk = "1.48.0"             # git hooks (see hk.pkl)
+hk = "1.56.0"             # git hooks (see hk.pkl)
 "cargo:convco" = "0.6.4"  # Conventional Commits linter (built from source; not in mise's registry)
 "aqua:charmbracelet/freeze" = "0.2.2"  # renders the README demo SVG (see `mise run svg`)
 "aqua:EmbarkStudios/cargo-deny" = "0.22.3"  # dependency advisories, licenses, sources (see deny.toml)

@@ -1,4 +1,4 @@
-amends "package://github.com/jdx/hk/releases/download/v1.48.0/hk@1.48.0#/Config.pkl"
+amends "package://github.com/jdx/hk/releases/download/v1.56.0/hk@1.56.0#/Config.pkl"
 
 // Git hooks for purr. Steps delegate to mise tasks (see mise.toml) so the commands
 // stay defined in one place. Install with `hk install --mise` (done automatically by
