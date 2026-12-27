@@ -86,8 +86,9 @@ The workflow never overwrites a mismatched published crate or formula.
 
 ## One-time repository setup
 
-- Enable **Allow GitHub Actions to create and approve pull requests** so
-  release-plz can maintain its PR.
+- Install the release GitHub App on this repository only, with Contents and Pull
+  requests write, and set the `RELEASE_APP_CLIENT_ID` variable and the
+  `RELEASE_APP_PRIVATE_KEY` secret. release-plz maintains its PR as that app.
 - Configure the crates.io Trusted Publisher for crate `purrfetch`, owner
   `justin13888`, repository `purrfetch`, and workflow `release-plz.yml`.
 - Add `HOMEBREW_TAP_TOKEN`, scoped to push to
