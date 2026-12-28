@@ -164,7 +164,7 @@ libmacchina = { version = "8.1.0", features = ["version"] }
 # `getifaddrs`, `getsockopt(SO_PEERCRED)`). Already in the graph through
 # sysinfo, zbus, and others, so it adds no crates.
 libc = "0.2.184"
-zbus = "5.16.0"
+zbus = "6.9.0"
 
 # Builds real SQLite databases for the native rpmdb/Nix reader's tests. A
 # dev-dependency only: SQLite is compiled into test binaries, never into purr.

@@ -1711,8 +1711,7 @@ fn gpu_driver() -> Option<String> {
 mod song {
     use std::collections::HashMap;
 
-    use zbus::blocking::Connection;
-    use zbus::zvariant::OwnedValue;
+    use zbus::{Connection, OwnedVariant};
 
     #[zbus::proxy(
         interface = "org.mpris.MediaPlayer2.Player",
@@ -1720,7 +1719,7 @@ mod song {
     )]
     trait Player {
         #[zbus(property)]
-        fn metadata(&self) -> zbus::Result<HashMap<String, OwnedValue>>;
+        fn metadata(&self) -> zbus::Result<HashMap<String, OwnedVariant>>;
         #[zbus(property)]
         fn playback_status(&self) -> zbus::Result<String>;
     }
@@ -1737,9 +1736,14 @@ mod song {
         if !std::env::var("DBUS_SESSION_BUS_ADDRESS").map_or(true, |a| is_local_bus_address(&a)) {
             return None;
         }
-        let conn = Connection::session().ok()?;
-        let dbus = zbus::blocking::fdo::DBusProxy::new(&conn).ok()?;
-        let names = dbus.list_names().ok()?;
+        // Probes run on plain threads, so this one drives the connection itself.
+        zbus::block_on(query(player))
+    }
+
+    async fn query(player: &str) -> Option<SongInfo> {
+        let conn = Connection::session().await.ok()?;
+        let dbus = zbus::fdo::DBusProxy::new(&conn).await.ok()?;
+        let names = dbus.list_names().await.ok()?;
 
         let mut fallback: Option<SongInfo> = None;
         for name in names.into_iter().map(|n| n.as_str().to_string()) {
@@ -1752,17 +1756,15 @@ mod song {
                     continue;
                 }
             }
-            let Ok(proxy) = PlayerProxyBlocking::builder(&conn)
-                .destination(name)
-                .and_then(|b| b.build())
-            else {
+            let Ok(proxy) = PlayerProxy::builder(&conn).destination(name).build().await else {
                 continue;
             };
-            let Some(info) = proxy.metadata().ok().and_then(|m| extract(&m)) else {
+            let Some(info) = proxy.metadata().await.ok().and_then(|m| extract(&m)) else {
                 continue;
             };
             if proxy
                 .playback_status()
+                .await
                 .map(|s| s == "Playing")
                 .unwrap_or(false)
             {
@@ -1784,7 +1786,7 @@ mod song {
         parts.peek().is_some() && parts.all(|a| a.starts_with("unix:"))
     }
 
-    fn extract(meta: &HashMap<String, OwnedValue>) -> Option<SongInfo> {
+    pub(super) fn extract(meta: &HashMap<String, OwnedVariant>) -> Option<SongInfo> {
         let string_of = |key: &str| {
             meta.get(key)
                 .and_then(|v| String::try_from(v.clone()).ok())
@@ -1861,6 +1863,38 @@ mod tests {
         ));
         assert!(!is_local_bus_address(""));
     }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn song_reads_mpris_metadata() {
+        use super::song::extract;
+        use std::collections::HashMap;
+        use zbus::{OwnedVariant, Variant};
+
+        let owned = |v: Variant<'_>| OwnedVariant::try_from(v).unwrap();
+        let mut meta = HashMap::from([
+            (
+                "xesam:artist".to_string(),
+                owned(Variant::from(vec!["First", "Second"])),
+            ),
+            ("xesam:album".to_string(), owned(Variant::from("Album"))),
+            ("xesam:title".to_string(), owned(Variant::from("Title"))),
+            ("mpris:length".to_string(), owned(Variant::from(1_i64))),
+        ]);
+        let info = extract(&meta).unwrap();
+        assert_eq!(info.artist, "First, Second");
+        assert_eq!(info.album, "Album");
+        assert_eq!(info.title, "Title");
+
+        // A field of the wrong type reads as empty instead of failing the lookup.
+        meta.insert("xesam:artist".to_string(), owned(Variant::from(7_u32)));
+        assert_eq!(extract(&meta).unwrap().artist, "");
+
+        // Nothing displayable means no song.
+        meta.retain(|key, _| key == "mpris:length");
+        assert!(extract(&meta).is_none());
+    }
+
     use crate::config::{CoresMode, CpuOptions};
 
     #[test]
