@@ -9,8 +9,13 @@ on:
 permissions:
   contents: read
 
-# vibe-check.toml lists the checks. Its commands call the mise tasks that git hooks
-# and local runs use (see mise.toml), so each check has one definition.
+# vibe-check.toml lists the checks. Git hooks and local runs use the mise tasks in
+# mise.toml instead, and only some checks share a definition with them:
+# - Shared, because vibe-check runs the mise task: lint-check, test, actions-check,
+#   man and completions.
+# - Defined twice, because vibe-check runs its own built-in: fmt-check, doc-check,
+#   deny and commit-check. Editing one of these tasks does not change CI; change
+#   vibe-check.toml to match.
 jobs:
   vibe-check:
     name: vibe-check
@@ -20,6 +25,14 @@ jobs:
         with:
           fetch-depth: 0 # vibe-check computes the merge base itself
           persist-credentials: false
+      # vibe-check ignores mise.lock when it installs a missing tool. Install the tools
+      # that have checksums in mise.lock first, so vibe-check finds them installed.
+      # convco is left to vibe-check: cargo builds it, and mise.lock has no checksum for it.
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.11.14 # this and the action version are the ones vibe-check v0.2.0 uses
+          install_args: --locked aqua:EmbarkStudios/cargo-deny aqua:zizmorcore/zizmor
+          cache: false # download and verify on every run
       - uses: getkono/vibe-check@e64013b0fd94cd5e3edbad9531cf13f2111bbc0f # v0.2.0
         env:
           # Tasks need only cargo, so `mise run` must not install every dev tool in
