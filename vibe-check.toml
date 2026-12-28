@@ -1,0 +1,60 @@
+# The checks CI gates on, run by vibe-check (.github/workflows/ci.yml). Every key
+# is documented at https://github.com/getkono/vibe-check/blob/v0.2.0/docs/configuration.md
+#
+# `mise run ci` covers the same ground for local runs and the pre-push hook. Keep
+# the two in sync: a check added to one belongs in the other.
+version = 1
+
+[rust]
+fmt = true            # fmt-check
+clippy = true         # lint-check's lints over every feature at once; the feature sets are below
+test = "cargo"        # the test suite over every feature at once; the feature sets are below
+features = "all"
+docs = true           # doc-check
+deny = true           # deny (bans, licenses, sources)
+advisories = true     # deny (advisories); see [baseline]
+msrv = false          # no rust-version declared
+semver = false
+powerset = false
+unused-deps = false
+
+[repo]
+commits = "conventional"   # commit-check
+actions = ["zizmor"]       # actions-check's audits as annotations; the strict run is below
+shell = []                 # the repository runs no shellcheck
+toml = "none"              # the repository runs no taplo
+typos = false              # the repository runs no spell check
+deps = "none"              # advisories come from cargo-deny (rust.advisories)
+
+[baseline]
+# Every advisory blocks, even one already on master, as `cargo deny check` does.
+"rust.advisories" = false
+
+# clippy per feature set: default, example, profile. `rust.clippy` only sees their union.
+[[repo.command]]
+name = "lint-check"
+command = ["mise", "run", "lint-check"]
+group = "cargo"
+
+# Tests per feature set, plus those inside the bench-compare example, which
+# `cargo test` skips.
+[[repo.command]]
+name = "test"
+command = ["mise", "run", "test"]
+group = "cargo"
+
+# zizmor at `informational`. `mise x` provides the pinned zizmor alone, without
+# installing the other tools in mise.toml.
+[[repo.command]]
+name = "actions-check"
+command = ["mise", "x", "aqua:zizmorcore/zizmor", "--", "mise", "run", "actions-check"]
+
+# man-check
+[[repo.freshness]]
+name = "man"
+command = ["mise", "run", "man"]
+
+# completions-check
+[[repo.freshness]]
+name = "completions"
+command = ["mise", "run", "completions"]
