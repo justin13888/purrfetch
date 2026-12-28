@@ -26,7 +26,7 @@ hooks {
   }
 
   // CI-grade verification before pushing: no modifications, fail on any issue.
-  // `mise run ci` is the same set of checks GitHub CI runs (see .github/workflows/ci.yml).
+  // `mise run ci` covers the checks GitHub CI runs through vibe-check (see vibe-check.toml).
   ["pre-push"] {
     steps {
       ["ci"] {

@@ -9,49 +9,20 @@ on:
 permissions:
   contents: read
 
-env:
-  CARGO_TERM_COLOR: always
-
-# Every job delegates to a mise task (see mise.toml) so CI, git hooks, and local runs
-# share one definition. The `check` matrix mirrors `mise run ci`; keep the two in sync.
+# vibe-check.toml lists the checks. Its commands call the mise tasks that git hooks
+# and local runs use (see mise.toml), so each check has one definition.
 jobs:
-  check:
-    name: ${{ matrix.task }}
+  vibe-check:
+    name: vibe-check
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        task: [fmt-check, lint-check, doc-check, test, man-check, completions-check, deny, actions-check]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          fetch-depth: 0 # vibe-check computes the merge base itself
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1 # zizmor: ignore[ref-version-mismatch]
-        with:
-          # Keep in sync with rust-toolchain.toml.
-          toolchain: 1.100.1
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          key: ${{ matrix.task }}
-      - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3.6.3
-      - run: mise run "$TASK"
+      - uses: getkono/vibe-check@e64013b0fd94cd5e3edbad9531cf13f2111bbc0f # v0.2.0
         env:
-          TASK: ${{ matrix.task }}
-
-  commit-lint:
-    name: commit-check
-    runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      # mise provisions convco (see mise.toml); the install is cached across runs.
-      - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3.6.3
-      # Validate only the PR's commits follow Conventional Commits.
-      - run: mise run commit-check "$BASE_SHA..$HEAD_SHA"
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # Tasks need only cargo, so `mise run` must not install every dev tool in
+          # mise.toml first, nor rewrite mise.lock when `mise x` installs one.
+          MISE_TASK_RUN_AUTO_INSTALL: "false"
+          MISE_LOCKFILE: "false"

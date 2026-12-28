@@ -66,6 +66,8 @@ run = "zizmor --offline --min-severity informational .github"
 description = "Run every non-mutating check: fmt, clippy, rustdoc, man page, completions, deny, actions"
 depends = ["fmt-check", "lint-check", "doc-check", "man-check", "completions-check", "deny", "actions-check"]
 
+# GitHub CI runs these checks through vibe-check, which calls some of the tasks above.
+# Keep vibe-check.toml in sync when adding or removing one.
 [tasks.ci]
 description = "Run everything CI gates on (check + test); commit lint runs separately via commit-check"
 depends = ["check", "test"]
