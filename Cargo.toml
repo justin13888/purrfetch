@@ -93,26 +93,21 @@ path = "src/main.rs"
 name = "probes"
 harness = false
 
+# Every crate here must meet the dependency bar in SECURITY.md.
 [dependencies]
-base64 = "0.22.1"
-clap = { version = "4.5.54", features = ["derive"] }
-crossterm = "0.28"
-directories = "6.0.0"
-lazy_static = "1.5.0"
+clap = { version = "4.5.54", default-features = false, features = [
+    "derive",
+    "error-context",
+    "help",
+    "std",
+    "usage",
+] }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.150"
-sysinfo = { version = "0.37.2", features = ["debug", "serde"] }
-thiserror = "2.0.18"
 toml = "0.9.8"
-tracing = "0.1.44"
+tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 tracing-chrome = { version = "0.7", optional = true }
-tracing-core = "0.1.36"
-tracing-subscriber = { version = "0.3.22", features = [
-    "env-filter",
-    "fmt",
-    "json",
-    "local-time",
-] }
+tracing-subscriber = { version = "0.3.22", default-features = false, features = ["fmt"] }
 unicode-width = "0.2.3"
 
 [dev-dependencies]
@@ -121,6 +116,10 @@ clap_mangen = "0.2.30"
 # Renders the static shell completions in `completions/`; see `examples/gen-completions.rs`.
 clap_complete = "4.5"
 criterion = { version = "0.8.2", features = ["html_reports"] }
+# Oracles: tests check purr's own implementations against these crates.
+base64 = "0.22.1"
+crossterm = { version = "0.28", default-features = false }
+directories = "6.0.0"
 
 # Full DWARF debug info bloats target/ under fast dev/test iteration. Line tables
 # keep file:line in this package's backtraces; dependency frames keep their
@@ -160,17 +159,23 @@ profile = ["dep:tracing-chrome"]
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 libmacchina = { version = "8.1.0", features = ["version"] }
 
-[target.'cfg(target_os = "linux")'.dependencies]
-# System calls for the native Linux readouts (`sysinfo`, `getpwuid_r`,
-# `getifaddrs`, `getsockopt(SO_PEERCRED)`). Already in the graph through
-# sysinfo, zbus, and others, so it adds no crates.
+# Disks and users everywhere but Linux, which reads them natively.
+sysinfo = { version = "0.37.2", default-features = false, features = ["disk", "user"] }
+
+# System calls for the native Linux readouts and the terminal size.
+[target.'cfg(unix)'.dependencies]
 libc = "0.2.184"
-zbus = "6.9.0"
+
+# Console size and ANSI support.
+[target.'cfg(windows)'.dependencies]
+crossterm = { version = "0.28", default-features = false, features = ["windows"] }
 
 # Builds real SQLite databases for the native rpmdb/Nix reader's tests. A
 # dev-dependency only: SQLite is compiled into test binaries, never into purr.
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 sqlite = { version = "0.36.2", features = ["bundled"] }
+# Oracle for the native disk and user readouts.
+sysinfo = { version = "0.37.2", default-features = false, features = ["disk", "user"] }
 
 # IOKit bindings for the GPU probe. Both are already in the graph through
 # sysinfo, so they add no crates.

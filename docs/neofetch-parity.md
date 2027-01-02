@@ -34,7 +34,7 @@ below with rationale, so the parity claim stays honest and auditable. Legend:
 | memory | ✅ | `memory_unit` (kib/mib/gib), `memory_percent` |
 | disk | ✅ | `disk_show`, `disk_subtitle` (mount/name/dir/none), `disk_percent` |
 | battery / power adapter | ✅ | |
-| song (now playing) | 🟡 | MPRIS via zbus (covers modern MPRIS players); `song_format` honored, `song_shorthand` simplified to one line (drops album). neofetch's 45-player matrix not replicated |
+| song (now playing) | 🟡 | MPRIS via `busctl` (covers modern MPRIS players; needs systemd); `song_format` honored, `song_shorthand` simplified to one line (drops album). neofetch's 45-player matrix not replicated |
 | local IP | ✅ | |
 | public IP | ⏸ | deferred — outbound network lookup; privacy/offline concerns |
 | users / locale | ✅ | |

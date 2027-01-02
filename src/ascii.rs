@@ -13,50 +13,50 @@ pub mod colors;
 /// Used to tint the title (username@hostname) and underline. The logo art
 /// itself is coloured via the `${c1}`..`${c6}` palette expanded in `build.rs`.
 #[allow(clippy::if_same_then_else)]
-pub fn get_distro_color(distro: &str) -> crossterm::style::Color {
-    use crossterm::style::Color;
+pub fn get_distro_color(distro: &str) -> crate::term::Color {
+    use crate::term::Color;
     let d = distro.to_lowercase();
     if d.contains("ubuntu") {
         Color::AnsiValue(208) // Orange
     } else if d.contains("arch") {
-        Color::DarkCyan
+        Color::AnsiValue(6)
     } else if d.contains("debian") {
-        Color::DarkRed
+        Color::AnsiValue(1)
     } else if d.contains("fedora") {
         Color::AnsiValue(12) // Bright blue, matches neofetch's Fedora logo
     } else if d.contains("rhel") || d.contains("rocky") {
-        Color::DarkBlue
+        Color::AnsiValue(4)
     } else if d.contains("nixos") || d.contains("pop") {
-        Color::DarkCyan
+        Color::AnsiValue(6)
     } else if d.contains("macos") || d.contains("darwin") {
-        Color::DarkGreen // neofetch c1 = 2
+        Color::AnsiValue(2) // neofetch c1 = 2
     } else if d.contains("windows") {
-        Color::DarkCyan
+        Color::AnsiValue(6)
     } else if d.contains("manjaro")
         || d.contains("opensuse")
         || d.contains("suse")
         || d.contains("mint")
         || d.contains("void")
     {
-        Color::DarkGreen
+        Color::AnsiValue(2)
     } else if d.contains("vylen") {
-        Color::Green
+        Color::AnsiValue(10)
     } else if d.contains("gentoo") {
-        Color::DarkMagenta
+        Color::AnsiValue(5)
     } else if d.contains("alpine") {
-        Color::DarkBlue
+        Color::AnsiValue(4)
     } else if d.contains("freebsd") {
-        Color::DarkRed // neofetch c1 = 1
+        Color::AnsiValue(1) // neofetch c1 = 1
     } else if d.contains("netbsd") {
-        Color::DarkMagenta // neofetch c1 = 5
+        Color::AnsiValue(5) // neofetch c1 = 5
     } else if d.contains("openbsd") {
-        Color::DarkYellow // neofetch c1 = 3
+        Color::AnsiValue(3) // neofetch c1 = 3
     } else if d.contains("endeavour") || d.contains("kali") {
-        Color::DarkMagenta
+        Color::AnsiValue(5)
     } else if d.contains("kde") || d.contains("plasma") {
-        Color::Blue
+        Color::AnsiValue(12)
     } else {
-        Color::DarkBlue // Default
+        Color::AnsiValue(4) // Default
     }
 }
 
@@ -85,8 +85,11 @@ mod tests {
 
     #[test]
     fn test_get_distro_color() {
-        use crossterm::style::Color;
+        use crate::term::Color;
         assert!(matches!(get_distro_color("Ubuntu"), Color::AnsiValue(208)));
-        assert!(matches!(get_distro_color("Arch Linux"), Color::DarkCyan));
+        assert!(matches!(
+            get_distro_color("Arch Linux"),
+            Color::AnsiValue(6)
+        ));
     }
 }

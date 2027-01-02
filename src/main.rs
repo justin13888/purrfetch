@@ -38,7 +38,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .init();
         }
         false => {
-            tracing_subscriber::fmt::init();
+            use tracing_subscriber::{filter::Targets, prelude::*};
+            // Logs share stdout with the report, so only errors show unless asked.
+            let errors_only = || Targets::new().with_default(tracing::Level::ERROR);
+            let filter = match std::env::var("RUST_LOG") {
+                Ok(spec) if !spec.is_empty() => spec.parse().unwrap_or_else(|e| {
+                    eprintln!("Ignoring RUST_LOG={spec:?}: {e}");
+                    errors_only()
+                }),
+                _ => errors_only(),
+            };
+            tracing_subscriber::registry()
+                .with(tracing_subscriber::fmt::layer())
+                .with(filter)
+                .init();
         }
     }
     debug!("Args: {:?}", args);

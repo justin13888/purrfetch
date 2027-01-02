@@ -6,7 +6,7 @@ use std::{
     sync::OnceLock,
 };
 
-use tracing::{debug_span, instrument};
+use tracing::debug_span;
 
 #[cfg(not(target_os = "macos"))]
 use crate::readout::traits::{ShellFormat, ShellKind};
@@ -16,8 +16,6 @@ use crate::readout::{
     traits::{BatteryState, ReadoutError},
 };
 use serde::{Deserialize, Serialize};
-use sysinfo::{Disks, Users};
-use thiserror::Error;
 
 use crate::config::{
     CoresMode, CpuOptions, DeOptions, DiskOptions, DistroOptions, GpuOptions, GpuType,
@@ -531,8 +529,8 @@ fn gpus_list() -> Result<Vec<String>, ProbeError> {
 }
 
 /// Parse a key from an INI-style config file (searches all sections).
-#[instrument(level = "debug", fields(path = %path.display(), key))]
 fn parse_ini_key(path: &std::path::Path, key: &str) -> Result<String, ProbeError> {
+    let _span = debug_span!("parse_ini_key", path = %path.display(), key).entered();
     let file = std::fs::File::open(path).map_err(|_| ProbeError::MetricsUnavailable)?;
     let needle = format!("{}=", key);
     for line in BufReader::new(file).lines().map_while(Result::ok) {
@@ -591,8 +589,8 @@ fn window_manager() -> Result<String, ProbeError> {
     Ok(general_readout().window_manager()?)
 }
 
-#[instrument(level = "debug")]
 fn detect_terminal_font() -> Result<String, ProbeError> {
+    let _span = debug_span!("detect_terminal_font").entered();
     use crate::readout::traits::GeneralReadout as _;
     let terminal = general_readout()
         .terminal()
@@ -740,7 +738,7 @@ pub enum ProbeValue {
     Rust(String),
 }
 
-#[derive(Error, Debug)]
+#[derive(Debug)]
 pub enum ProbeError {
     /// Metric is unavailable on this platform
     /// e.g. "Battery percentage"
@@ -763,6 +761,8 @@ impl Display for ProbeError {
         }
     }
 }
+
+impl std::error::Error for ProbeError {}
 
 impl From<ReadoutError> for ProbeError {
     fn from(err: ReadoutError) -> Self {
@@ -1087,29 +1087,7 @@ impl From<ProbeType> for ProbeResultFunction {
             ProbeType::PublicIP => Box::new(|| Err(ProbeError::Unimplemented)),
             ProbeType::Users => Box::new(|| {
                 let _span = debug_span!("user_scan").entered();
-                Ok(ProbeResultValue::Single(ProbeValue::Users(
-                    // TODO: Evaluate, whether we should make determining user platform dependent (may be unreliable currently)
-                    Users::new_with_refreshed_list()
-                        .iter()
-                        .filter(|user| {
-                            // On Unix, regular login users fall in the
-                            // 1000..65535 UID range. Windows identifies users by
-                            // SID, which has no such numeric range, so the
-                            // heuristic doesn't apply there — include everyone.
-                            #[cfg(unix)]
-                            {
-                                let numeric_id = *user.id().to_owned();
-                                (1000..65535).contains(&numeric_id)
-                            }
-                            #[cfg(not(unix))]
-                            {
-                                let _ = user;
-                                true
-                            }
-                        })
-                        .map(|user| user.name().to_string())
-                        .collect::<Vec<_>>(),
-                )))
+                Ok(ProbeResultValue::Single(ProbeValue::Users(login_users())))
             }),
             ProbeType::Locale => Box::new(|| {
                 let locale = std::env::var("LANG")
@@ -1610,28 +1588,68 @@ fn de_version(de: &str) -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
+/// Every disk as `(mount point, device name, used bytes, total bytes)`.
+#[cfg(target_os = "linux")]
+fn disks() -> Vec<(PathBuf, String, u64, u64)> {
+    crate::linux::mounts()
+        .into_iter()
+        .map(|m| (m.path, m.device, m.used, m.total))
+        .collect()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn disks() -> Vec<(PathBuf, String, u64, u64)> {
+    sysinfo::Disks::new_with_refreshed_list()
+        .iter()
+        .map(|disk| {
+            (
+                disk.mount_point().to_path_buf(),
+                disk.name().to_string_lossy().to_string(),
+                disk.total_space().saturating_sub(disk.available_space()),
+                disk.total_space(),
+            )
+        })
+        .collect()
+}
+
+/// Accounts that belong to people rather than services.
+#[cfg(target_os = "linux")]
+fn login_users() -> Vec<String> {
+    crate::linux::users()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn login_users() -> Vec<String> {
+    sysinfo::Users::new_with_refreshed_list()
+        .iter()
+        .filter(|user| {
+            // On Unix, regular login users fall in the 1000..65535 UID range.
+            // Windows identifies users by SID, which has no such numeric range,
+            // so the heuristic doesn't apply there — include everyone.
+            #[cfg(unix)]
+            {
+                (1000..65535).contains(&**user.id())
+            }
+            #[cfg(not(unix))]
+            {
+                let _ = user;
+                true
+            }
+        })
+        .map(|user| user.name().to_string())
+        .collect()
+}
+
 /// Build the disk probe, filtering mount points by `opts.show` (empty = all).
 pub fn disk_probe_fn(opts: DiskOptions) -> ProbeResultFunction {
     Box::new(move || {
         let _span = debug_span!("disk_scan").entered();
-        let disks = Disks::new_with_refreshed_list();
-        let entries: Vec<ProbeValue> = disks
-            .iter()
-            .filter(|disk| {
-                opts.show.is_empty()
-                    || opts
-                        .show
-                        .iter()
-                        .any(|s| disk.mount_point() == std::path::Path::new(s))
+        let entries: Vec<ProbeValue> = disks()
+            .into_iter()
+            .filter(|(mount, ..)| {
+                opts.show.is_empty() || opts.show.iter().any(|s| mount == std::path::Path::new(s))
             })
-            .map(|disk| {
-                ProbeValue::Disk(
-                    disk.mount_point().to_path_buf(),
-                    disk.name().to_string_lossy().to_string(),
-                    disk.total_space().saturating_sub(disk.available_space()),
-                    disk.total_space(),
-                )
-            })
+            .map(|(mount, name, used, total)| ProbeValue::Disk(mount, name, used, total))
             .collect();
         Ok(ProbeResultValue::Multiple(entries))
     })
@@ -1706,23 +1724,12 @@ fn gpu_driver() -> Option<String> {
     None
 }
 
-/// Now-playing track lookup over MPRIS (D-Bus), pure-Rust via zbus.
+/// Now-playing track lookup over MPRIS (D-Bus), through systemd's `busctl`.
 #[cfg(target_os = "linux")]
 mod song {
-    use std::collections::HashMap;
+    use serde_json::Value;
 
-    use zbus::{Connection, OwnedVariant};
-
-    #[zbus::proxy(
-        interface = "org.mpris.MediaPlayer2.Player",
-        default_path = "/org/mpris/MediaPlayer2"
-    )]
-    trait Player {
-        #[zbus(property)]
-        fn metadata(&self) -> zbus::Result<HashMap<String, OwnedVariant>>;
-        #[zbus(property)]
-        fn playback_status(&self) -> zbus::Result<String>;
-    }
+    const PREFIX: &str = "org.mpris.MediaPlayer2.";
 
     pub struct SongInfo {
         pub artist: String,
@@ -1736,49 +1743,54 @@ mod song {
         if !std::env::var("DBUS_SESSION_BUS_ADDRESS").map_or(true, |a| is_local_bus_address(&a)) {
             return None;
         }
-        // Probes run on plain threads, so this one drives the connection itself.
-        zbus::block_on(query(player))
-    }
-
-    async fn query(player: &str) -> Option<SongInfo> {
-        let conn = Connection::session().await.ok()?;
-        let dbus = zbus::fdo::DBusProxy::new(&conn).await.ok()?;
-        let names = dbus.list_names().await.ok()?;
+        let names = busctl(&[
+            "call",
+            "org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "ListNames",
+        ])?;
 
         let mut fallback: Option<SongInfo> = None;
-        for name in names.into_iter().map(|n| n.as_str().to_string()) {
-            if !name.starts_with("org.mpris.MediaPlayer2.") {
-                continue;
-            }
-            if player != "auto" {
-                let suffix = name.trim_start_matches("org.mpris.MediaPlayer2.");
-                if !suffix.eq_ignore_ascii_case(player) {
-                    continue;
-                }
-            }
-            let Ok(proxy) = PlayerProxy::builder(&conn).destination(name).build().await else {
+        for name in names[0].as_array()?.iter().filter_map(Value::as_str) {
+            let Some(suffix) = name.strip_prefix(PREFIX) else {
                 continue;
             };
-            let Some(info) = proxy.metadata().await.ok().and_then(|m| extract(&m)) else {
+            if player != "auto" && !suffix.eq_ignore_ascii_case(player) {
+                continue;
+            }
+            let Some(info) = property(name, "Metadata").and_then(|m| extract(&m)) else {
                 continue;
             };
-            if proxy
-                .playback_status()
-                .await
-                .map(|s| s == "Playing")
-                .unwrap_or(false)
-            {
+            if property(name, "PlaybackStatus").is_some_and(|s| s == "Playing") {
                 return Some(info);
             }
-            if fallback.is_none() {
-                fallback = Some(info);
-            }
+            fallback.get_or_insert(info);
         }
         fallback
     }
 
+    /// A property of the MPRIS player that owns the bus name `player`.
+    fn property(player: &str, name: &str) -> Option<Value> {
+        busctl(&[
+            "get-property",
+            player,
+            "/org/mpris/MediaPlayer2",
+            "org.mpris.MediaPlayer2.Player",
+            name,
+        ])
+    }
+
+    /// Run `busctl` on the session bus and return the data of its reply.
+    fn busctl(args: &[&str]) -> Option<Value> {
+        let options = ["--user", "--json=short", "--auto-start=no", "--timeout=1"];
+        let reply = super::run_command("busctl", &[&options, args].concat()).ok()?;
+        let mut reply: Value = serde_json::from_str(&reply).ok()?;
+        Some(reply["data"].take())
+    }
+
     /// Whether every address in a D-Bus address list is a local Unix socket.
-    /// zbus would otherwise follow `tcp:`/`nonce-tcp:` (network connections)
+    /// busctl would otherwise follow `tcp:`/`nonce-tcp:` (network connections)
     /// and `unixexec:` (spawns a process) from the environment; desktop
     /// sessions always use `unix:`, so the Song field never needs those.
     pub(super) fn is_local_bus_address(addresses: &str) -> bool {
@@ -1786,17 +1798,14 @@ mod song {
         parts.peek().is_some() && parts.all(|a| a.starts_with("unix:"))
     }
 
-    pub(super) fn extract(meta: &HashMap<String, OwnedVariant>) -> Option<SongInfo> {
-        let string_of = |key: &str| {
-            meta.get(key)
-                .and_then(|v| String::try_from(v.clone()).ok())
-                .unwrap_or_default()
-        };
-        let artist = meta
-            .get("xesam:artist")
-            .and_then(|v| Vec::<String>::try_from(v.clone()).ok())
-            .map(|a| a.join(", "))
-            .unwrap_or_default();
+    /// Read a track from `Metadata`, whose values are `{"type": …, "data": …}`.
+    pub(super) fn extract(meta: &Value) -> Option<SongInfo> {
+        let string_of = |key: &str| meta[key]["data"].as_str().unwrap_or_default().to_string();
+        let artist = meta["xesam:artist"]["data"]
+            .as_array()
+            .and_then(|names| names.iter().map(Value::as_str).collect::<Option<Vec<_>>>())
+            .unwrap_or_default()
+            .join(", ");
         let info = SongInfo {
             artist,
             album: string_of("xesam:album"),
@@ -1868,31 +1877,30 @@ mod tests {
     #[test]
     fn song_reads_mpris_metadata() {
         use super::song::extract;
-        use std::collections::HashMap;
-        use zbus::{OwnedVariant, Variant};
+        use serde_json::json;
 
-        let owned = |v: Variant<'_>| OwnedVariant::try_from(v).unwrap();
-        let mut meta = HashMap::from([
-            (
-                "xesam:artist".to_string(),
-                owned(Variant::from(vec!["First", "Second"])),
-            ),
-            ("xesam:album".to_string(), owned(Variant::from("Album"))),
-            ("xesam:title".to_string(), owned(Variant::from("Title"))),
-            ("mpris:length".to_string(), owned(Variant::from(1_i64))),
-        ]);
+        // The shape `busctl --json=short get-property … Metadata` prints.
+        let mut meta = json!({
+            "xesam:artist": {"type": "as", "data": ["First", "Second"]},
+            "xesam:album": {"type": "s", "data": "Album"},
+            "xesam:title": {"type": "s", "data": "Title"},
+            "mpris:length": {"type": "x", "data": 1},
+        });
         let info = extract(&meta).unwrap();
         assert_eq!(info.artist, "First, Second");
         assert_eq!(info.album, "Album");
         assert_eq!(info.title, "Title");
 
         // A field of the wrong type reads as empty instead of failing the lookup.
-        meta.insert("xesam:artist".to_string(), owned(Variant::from(7_u32)));
+        meta["xesam:artist"] = json!({"type": "u", "data": 7});
+        assert_eq!(extract(&meta).unwrap().artist, "");
+        meta["xesam:artist"] = json!({"type": "au", "data": [7]});
         assert_eq!(extract(&meta).unwrap().artist, "");
 
         // Nothing displayable means no song.
-        meta.retain(|key, _| key == "mpris:length");
-        assert!(extract(&meta).is_none());
+        let bare = json!({"mpris:length": {"type": "x", "data": 1}});
+        assert!(extract(&bare).is_none());
+        assert!(extract(&json!(null)).is_none());
     }
 
     use crate::config::{CoresMode, CpuOptions};

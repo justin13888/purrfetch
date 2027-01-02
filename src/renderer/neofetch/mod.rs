@@ -1,12 +1,5 @@
 use std::io::{IsTerminal, Write};
 
-use crossterm::{
-    cursor, execute, queue,
-    style::{
-        Attribute, Color, Print, ResetColor, SetAttribute, SetBackgroundColor, SetForegroundColor,
-    },
-    terminal,
-};
 use tracing::debug;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
@@ -16,6 +9,7 @@ use crate::{
     ascii::{get_ascii_art, get_distro_color, get_filler},
     config::{Backend, NeofetchRendererConfig},
     probe::{ProbeList, ProbeResultValue, general_readout},
+    term::{self, Color},
 };
 
 use super::{RendererError, execute_probes_streaming};
@@ -92,15 +86,6 @@ fn title_hostname(hostname: String, fqdn: bool) -> String {
         return short.to_string();
     }
     hostname
-}
-
-/// Current terminal width in columns, or `None` when it can't be determined
-/// (some pseudo-terminals report 0).
-fn terminal_width() -> Option<usize> {
-    match terminal::size() {
-        Ok((cols, _)) if cols > 0 => Some(cols.into()),
-        _ => None,
-    }
 }
 
 /// Position within an ANSI escape sequence, tracked across writes.
@@ -259,22 +244,14 @@ impl NeofetchRenderer {
     fn put<W: Write>(w: &mut W, color: Color, bold: bool, text: &str) -> std::io::Result<()> {
         // Honour the NO_COLOR convention (set by `--stdout`).
         if std::env::var_os("NO_COLOR").is_some() {
-            return queue!(w, Print(text));
+            return w.write_all(text.as_bytes());
         }
-        if bold {
-            queue!(
-                w,
-                SetAttribute(Attribute::Bold),
-                SetForegroundColor(color),
-                Print(text),
-                SetAttribute(Attribute::Reset),
-            )
-        } else {
-            queue!(w, SetForegroundColor(color), Print(text), ResetColor)
-        }
+        let bold = if bold { term::BOLD } else { "" };
+        write!(w, "{bold}{color}{text}{}", term::RESET)
     }
 
     pub fn draw(&self) -> Result<(), RendererError> {
+        term::enable_ansi();
         // The Kitty image backend short-circuits the ASCII renderer when it
         // applies; otherwise it returns false and we fall through to ASCII.
         if self.draw_image()? {
@@ -283,7 +260,7 @@ impl NeofetchRenderer {
 
         let stdout = std::io::stdout();
         let is_tty = stdout.is_terminal();
-        let width = if is_tty { terminal_width() } else { None };
+        let width = if is_tty { term::width() } else { None };
         let w = ClipWriter::new(std::io::BufWriter::new(stdout.lock()), width);
         self.draw_ascii(w, is_tty)
     }
@@ -340,25 +317,25 @@ impl NeofetchRenderer {
             let (username, hostname) = self.title_identity()?;
             title_len = username.chars().count() + hostname.chars().count() + 1;
             Self::put(&mut w, primary_color, false, &get_art(art_idx))?;
-            queue!(w, Print("   "))?;
+            write!(w, "   ")?;
             Self::put(&mut w, colors.title, bold, &username)?;
             Self::put(&mut w, colors.at, bold, "@")?;
             Self::put(&mut w, colors.title, bold, &hostname)?;
-            queue!(w, Print("\n"))?;
+            writeln!(w)?;
             art_idx += 1;
         }
 
         // Print underline
         if self.config.underline {
             Self::put(&mut w, primary_color, false, &get_art(art_idx))?;
-            queue!(w, Print("   "))?;
+            write!(w, "   ")?;
             Self::put(
                 &mut w,
                 colors.underline,
                 false,
                 &self.config.underline_char.repeat(title_len),
             )?;
-            queue!(w, Print("\n"))?;
+            writeln!(w)?;
             art_idx += 1;
         }
 
@@ -374,12 +351,12 @@ impl NeofetchRenderer {
         // Emit one full probe line: art, label, separator, value.
         let put_line = |w: &mut ClipWriter<W>, art: &str, label: &str, value: &str| {
             Self::put(w, primary_color, false, art)?;
-            queue!(w, Print("   "))?;
+            write!(w, "   ")?;
             Self::put(w, colors.subtitle, bold, label)?;
             Self::put(w, colors.colon, bold, sep)?;
-            queue!(w, Print(" "))?;
+            write!(w, " ")?;
             Self::put(w, colors.info, false, value)?;
-            queue!(w, Print("\n"))
+            writeln!(w)
         };
 
         if !is_tty {
@@ -416,14 +393,14 @@ impl NeofetchRenderer {
             // Phase 1: print all placeholder lines immediately (label + separator).
             for (i, (title, _)) in self.probe_list.iter().enumerate() {
                 Self::put(&mut w, primary_color, false, &get_art(probe_art_start + i))?;
-                queue!(w, Print("   "))?;
+                write!(w, "   ")?;
                 Self::put(&mut w, colors.subtitle, bold, title)?;
                 Self::put(&mut w, colors.colon, bold, sep)?;
-                queue!(w, Print(" \n"))?;
+                writeln!(w, " ")?;
             }
-            w.flush()?;
             // Save cursor position at the bottom of the probe section
-            execute!(w, cursor::SavePosition)?;
+            write!(w, "{}", term::SAVE_CURSOR)?;
+            w.flush()?;
 
             // Phase 2: fill in values as each probe completes
             let mut results: Vec<Option<Vec<String>>> = vec![None; n_probes];
@@ -441,17 +418,15 @@ impl NeofetchRenderer {
                 if strings.len() == 1 {
                     // Single value: move cursor to the right line and fill in,
                     // at the column just after this probe's own label.
-                    let lines_up = (n_probes - index) as u16;
+                    let lines_up = n_probes - index;
                     let col = value_col(&self.probe_list[index].0);
-                    let _ = execute!(
-                        w,
-                        cursor::RestorePosition,
-                        cursor::MoveUp(lines_up),
-                        cursor::MoveToColumn(col as u16),
-                    );
+                    // Up to the probe's row, then to its 1-based column.
+                    let restore = term::RESTORE_CURSOR;
+                    let _ = write!(w, "{restore}\x1b[{lines_up}A\x1b[{}G", col + 1);
                     w.set_column(col);
                     let _ = Self::put(&mut w, colors.info, false, &strings[0]);
-                    let _ = execute!(w, cursor::RestorePosition);
+                    let _ = write!(w, "{restore}");
+                    let _ = w.flush();
                     w.set_column(0);
                 } else {
                     // Zero (failure) or multiple values: needs a re-render pass
@@ -463,13 +438,8 @@ impl NeofetchRenderer {
 
             // Phase 3: if any probe had 0 or multiple lines, re-render the probe section
             if needs_rerender {
-                execute!(
-                    w,
-                    cursor::RestorePosition,
-                    cursor::MoveUp(n_probes as u16),
-                    cursor::MoveToColumn(0),
-                    terminal::Clear(terminal::ClearType::FromCursorDown),
-                )?;
+                let (restore, clear) = (term::RESTORE_CURSOR, term::CLEAR_DOWN);
+                write!(w, "{restore}\x1b[{n_probes}A\x1b[1G{clear}")?;
                 let mut ra_idx = probe_art_start;
                 for (i, (title, _)) in self.probe_list.iter().enumerate() {
                     let strings = match results[i].as_deref() {
@@ -488,7 +458,7 @@ impl NeofetchRenderer {
                 w.flush()?;
             } else {
                 // Ensure cursor is at the bottom of the probe section
-                execute!(w, cursor::RestorePosition)?;
+                write!(w, "{}", term::RESTORE_CURSOR)?;
                 art_idx = probe_art_start + n_probes;
             }
         }
@@ -503,7 +473,7 @@ impl NeofetchRenderer {
 
             // Spacer line between probes and color blocks
             Self::put(&mut w, primary_color, false, &get_art(art_idx))?;
-            queue!(w, Print("\n"))?;
+            writeln!(w)?;
             art_idx += 1;
 
             // Standard colours (0-7) then bright/extended colours (8+), each
@@ -517,16 +487,11 @@ impl NeofetchRenderer {
                 }
                 for _ in 0..height {
                     Self::put(&mut w, primary_color, false, &get_art(art_idx))?;
-                    queue!(w, Print(&offset))?;
+                    write!(w, "{offset}")?;
                     for c in &group {
-                        queue!(
-                            w,
-                            SetBackgroundColor(Color::AnsiValue(*c)),
-                            Print(&block),
-                            ResetColor
-                        )?;
+                        write!(w, "\x1b[48;5;{c}m{block}{}", term::RESET)?;
                     }
-                    queue!(w, Print("\n"))?;
+                    writeln!(w)?;
                     art_idx += 1;
                 }
             }
@@ -540,7 +505,7 @@ impl NeofetchRenderer {
                 crate::ascii::colors::expand(line, &palette, ascii_bold)
             };
             Self::put(&mut w, primary_color, false, &art)?;
-            queue!(w, Print("\n"))?;
+            writeln!(w)?;
         }
 
         w.flush()?;
@@ -581,19 +546,19 @@ impl NeofetchRenderer {
 
         let mut w = ClipWriter::new(
             std::io::BufWriter::new(std::io::stdout().lock()),
-            terminal_width(),
+            term::width(),
         );
         // Print the info block left-padded to clear the image area, then draw the
         // image over that margin from the saved top-left position.
-        execute!(w, cursor::SavePosition)?;
+        write!(w, "{}", term::SAVE_CURSOR)?;
         for line in &lines {
             write!(w, "{pad}{line}\r\n")?;
         }
-        execute!(w, cursor::RestorePosition)?;
+        write!(w, "{}", term::RESTORE_CURSOR)?;
         // The image payload isn't text, so it bypasses clipping.
         image::display_png(&mut w.inner, &png, cols, rows)?;
-        let total = lines.len().max(rows as usize) as u16;
-        execute!(w, cursor::RestorePosition, cursor::MoveToNextLine(total))?;
+        let total = lines.len().max(rows as usize);
+        write!(w, "{}\x1b[{total}E", term::RESTORE_CURSOR)?;
         w.flush()?;
         Ok(true)
     }
@@ -645,7 +610,7 @@ mod tests {
     use crate::config::{NeofetchRendererConfig, ProbeConfig};
     #[cfg(feature = "example")]
     use crate::demo;
-    use crossterm::style::Color;
+    use crate::term::Color;
     use std::io::Write;
     #[cfg(feature = "example")]
     use unicode_width::UnicodeWidthChar;

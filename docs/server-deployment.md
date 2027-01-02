@@ -17,9 +17,9 @@ covers what the binary does at runtime and how to verify the copy you deploy.
   sends nothing over the socket and loads no Wayland library. With `x11` it
   runs `xprop` (and `wmctrl` as a fallback) against `$DISPLAY`, which can
   point at a remote X server. Any other value, including `tty` for SSH and console logins,
-  skips both. The `Song` field queries the D-Bus session bus. It is off by
-  default and connects only when the bus address is a local Unix socket,
-  never a `tcp:` or `unixexec:` address. On hosts where every binary is
+  skips both. The `Song` field queries the D-Bus session bus through
+  `busctl`. It is off by default and runs only when the bus address is a local
+  Unix socket, never a `tcp:` or `unixexec:` address. On hosts where every binary is
   reviewed, drop `WM` from a reviewed `--config` to rule these paths out
   entirely.
 - **Read-only.** It reads system state and writes nothing but its output to
@@ -71,6 +71,7 @@ the field empty.
 | DE | `plasmashell`, `gnome-shell`, `xfce4-session`, … `--version` (desktop sessions only) | yes |
 | Theme, Icons, WM Theme, Terminal Font, Font | `gsettings get …` (only if `gsettings` is installed) | yes |
 | Packages | `rpm -qa` (RPM hosts without a readable `rpmdb.sqlite`), `xbps-query -l`, `apk info` (Void and Alpine only) | yes |
+| Song | `busctl --user --json=short --auto-start=no --timeout=1 …` | no (`--all` only) |
 | Java, Python, Node, Rust | `java -version`, `python3 --version` (or `python`), `node --version`, `rustc --version` | no (`--all` only) |
 
 On a headless server without a desktop installed, these programs are absent and

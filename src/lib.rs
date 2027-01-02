@@ -7,6 +7,7 @@ pub mod demo;
 pub mod linux;
 pub mod probe;
 pub mod renderer;
+pub mod term;
 pub mod version;
 
 // `readout` is the system readouts behind most probes: the readout types,

@@ -1,5 +1,5 @@
 use crate::readout::traits::ReadoutError;
-use thiserror::Error;
+use std::fmt;
 use tracing::info_span;
 
 use crate::probe::{ProbeList, ProbeResultValue};
@@ -30,12 +30,34 @@ where
     });
 }
 
-#[derive(Error, Debug)]
+#[derive(Debug)]
 pub enum RendererError {
-    #[error("Failed to read config")]
     ReadoutError(ReadoutError),
-    #[error("Failed to print")]
-    PrintError(#[from] std::io::Error),
+    PrintError(std::io::Error),
+}
+
+impl fmt::Display for RendererError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::ReadoutError(_) => "Failed to read config",
+            Self::PrintError(_) => "Failed to print",
+        })
+    }
+}
+
+impl std::error::Error for RendererError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::ReadoutError(_) => None,
+            Self::PrintError(e) => Some(e),
+        }
+    }
+}
+
+impl From<std::io::Error> for RendererError {
+    fn from(err: std::io::Error) -> Self {
+        RendererError::PrintError(err)
+    }
 }
 
 impl From<ReadoutError> for RendererError {

@@ -1,7 +1,6 @@
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use thiserror::Error;
 
 use crate::probe::{ProbeResultFunction, ProbeType, ProbeValue};
 
@@ -69,12 +68,20 @@ impl Config {
         // TODO: Replace line above with custom serialization to include comments
     }
 
-    fn get_project_dirs() -> Option<directories::ProjectDirs> {
-        directories::ProjectDirs::from("net", "justin13888", "purr")
-    }
-
+    /// The platform's per-user configuration directory for purr.
     pub fn get_config_dir() -> Option<PathBuf> {
-        Self::get_project_dirs().map(|dirs| dirs.config_dir().to_path_buf())
+        #[cfg(windows)]
+        return std::env::var_os("APPDATA")
+            .map(|dir| PathBuf::from(dir).join(r"justin13888\purr\config"));
+        #[cfg(target_os = "macos")]
+        return std::env::home_dir()
+            .map(|home| home.join("Library/Application Support/net.justin13888.purr"));
+        #[cfg(target_os = "linux")]
+        return std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .filter(|dir| dir.is_absolute())
+            .or_else(|| std::env::home_dir().map(|home| home.join(".config")))
+            .map(|dir| dir.join("purr"));
     }
 
     /// Mutable access to the active renderer's probe list (for CLI overrides).
@@ -114,21 +121,58 @@ impl Default for Config {
     }
 }
 
-#[derive(Error, Debug)]
-pub enum ConfigParseError {
-    #[error("IO error: {0}")]
-    Io(#[from] std::io::Error),
-    #[error("Deserialization error: {0}")]
-    Deserialization(#[from] toml::de::Error),
+/// An error enum over an I/O failure and one other cause, displayed as
+/// `<prefix>: <cause>`.
+macro_rules! config_error {
+    ($name:ident, $variant:ident($cause:ty), $prefix:literal) => {
+        #[derive(Debug)]
+        pub enum $name {
+            Io(std::io::Error),
+            $variant($cause),
+        }
+
+        impl std::fmt::Display for $name {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                match self {
+                    Self::Io(e) => write!(f, "IO error: {e}"),
+                    Self::$variant(e) => write!(f, concat!($prefix, ": {}"), e),
+                }
+            }
+        }
+
+        impl std::error::Error for $name {
+            fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+                match self {
+                    Self::Io(e) => Some(e),
+                    Self::$variant(e) => Some(e),
+                }
+            }
+        }
+
+        impl From<std::io::Error> for $name {
+            fn from(err: std::io::Error) -> Self {
+                Self::Io(err)
+            }
+        }
+
+        impl From<$cause> for $name {
+            fn from(err: $cause) -> Self {
+                Self::$variant(err)
+            }
+        }
+    };
 }
 
-#[derive(Error, Debug)]
-pub enum ConfigWriteError {
-    #[error("IO error: {0}")]
-    Io(#[from] std::io::Error),
-    #[error("Serialization error: {0}")]
-    Serialization(#[from] toml::ser::Error),
-}
+config_error!(
+    ConfigParseError,
+    Deserialization(toml::de::Error),
+    "Deserialization error"
+);
+config_error!(
+    ConfigWriteError,
+    Serialization(toml::ser::Error),
+    "Serialization error"
+);
 
 fn default_separator() -> String {
     ":".to_string()
@@ -1065,6 +1109,12 @@ impl ProbeConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn config_dir_matches_the_directories_crate() {
+        let dirs = directories::ProjectDirs::from("net", "justin13888", "purr").unwrap();
+        assert_eq!(Config::get_config_dir().unwrap(), dirs.config_dir());
+    }
 
     #[test]
     fn config_roundtrips_through_toml() {

@@ -6,8 +6,6 @@
 
 use std::io::{IsTerminal, Write};
 
-use base64::Engine;
-
 /// Whether the terminal is a Kitty-graphics-capable TTY.
 pub fn kitty_supported() -> bool {
     if !std::io::stdout().is_terminal() {
@@ -33,11 +31,29 @@ pub fn png_dimensions(data: &[u8]) -> Option<(u32, u32)> {
     Some((w, h))
 }
 
+/// Standard base64 with padding (RFC 4648).
+fn base64(data: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for chunk in data.chunks(3) {
+        let byte = |i| u32::from(chunk.get(i).copied().unwrap_or(0));
+        let bits = byte(0) << 16 | byte(1) << 8 | byte(2);
+        for i in 0..4 {
+            out.push(if i <= chunk.len() {
+                ALPHABET[(bits >> (18 - 6 * i) & 63) as usize] as char
+            } else {
+                '='
+            });
+        }
+    }
+    out
+}
+
 /// Transmit and display `png` via the Kitty graphics protocol, sized to
 /// `cols`x`rows` terminal cells at the current cursor position. The payload is
 /// base64-encoded and split into 4 KiB chunks per the protocol.
 pub fn display_png(w: &mut impl Write, png: &[u8], cols: u32, rows: u32) -> std::io::Result<()> {
-    let b64 = base64::engine::general_purpose::STANDARD.encode(png);
+    let b64 = base64(png);
     let bytes = b64.as_bytes();
     let n = bytes.chunks(4096).len();
     for (i, chunk) in bytes.chunks(4096).enumerate() {
@@ -56,6 +72,16 @@ pub fn display_png(w: &mut impl Write, png: &[u8], cols: u32, rows: u32) -> std:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn base64_matches_the_base64_crate() {
+        use ::base64::{Engine, engine::general_purpose::STANDARD};
+        // 197 is coprime to 256, so the input cycles through every byte value.
+        let data: Vec<u8> = (0..1024u32).map(|i| (i * 197) as u8).collect();
+        for len in (0..=64).chain([1023, 1024]) {
+            assert_eq!(base64(&data[..len]), STANDARD.encode(&data[..len]));
+        }
+    }
 
     #[test]
     fn rejects_non_png() {
