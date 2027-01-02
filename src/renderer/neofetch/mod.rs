@@ -8,6 +8,7 @@ use crossterm::{
     terminal,
 };
 use tracing::debug;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 #[cfg(feature = "example")]
 use crate::demo::DemoPreset;
@@ -91,6 +92,101 @@ fn title_hostname(hostname: String, fqdn: bool) -> String {
         return short.to_string();
     }
     hostname
+}
+
+/// Current terminal width in columns, or `None` when it can't be determined
+/// (some pseudo-terminals report 0).
+fn terminal_width() -> Option<usize> {
+    match terminal::size() {
+        Ok((cols, _)) if cols > 0 => Some(cols.into()),
+        _ => None,
+    }
+}
+
+/// Position within an ANSI escape sequence, tracked across writes.
+#[derive(Clone, Copy, PartialEq)]
+enum Escape {
+    None,
+    /// Just after `ESC`.
+    Start,
+    /// Inside `ESC [ …`, up to its final byte.
+    Csi,
+}
+
+/// Drops text past the terminal's last column, so a row never wraps and the
+/// renderer's one-screen-row-per-line cursor math holds at any width. Escape
+/// sequences are zero-width and always pass, keeping colours balanced. Without
+/// a width, everything passes through untouched.
+struct ClipWriter<W> {
+    inner: W,
+    width: Option<usize>,
+    column: usize,
+    /// Set once a character was dropped: nothing more fits on this row, even
+    /// if a narrower character would.
+    clipped: bool,
+    escape: Escape,
+}
+
+impl<W: Write> ClipWriter<W> {
+    fn new(inner: W, width: Option<usize>) -> Self {
+        Self {
+            inner,
+            width,
+            column: 0,
+            clipped: false,
+            escape: Escape::None,
+        }
+    }
+
+    /// Record that the cursor was moved to 0-based `column`. Cursor commands
+    /// pass through uninterpreted, so callers report where they land.
+    fn set_column(&mut self, column: usize) {
+        self.column = column;
+        self.clipped = false;
+    }
+
+    /// Whether `c` is written, advancing the row state past it.
+    fn admit(&mut self, c: char, width: usize) -> bool {
+        match (self.escape, c) {
+            (_, '\x1b') => self.escape = Escape::Start,
+            (Escape::Start, '[') => self.escape = Escape::Csi,
+            (Escape::Start, _) | (Escape::Csi, '\x40'..='\x7e') => self.escape = Escape::None,
+            (Escape::Csi, _) => {}
+            (Escape::None, '\n' | '\r') => self.set_column(0),
+            (Escape::None, _) => {
+                let cells = match c {
+                    '\t' => 8 - self.column % 8,
+                    // Emoji presentation can widen the preceding character.
+                    '\u{fe0f}' => 1,
+                    _ => c.width().unwrap_or(0),
+                };
+                self.clipped |= self.column + cells > width;
+                if self.clipped {
+                    return false;
+                }
+                self.column += cells;
+            }
+        }
+        true
+    }
+}
+
+impl<W: Write> Write for ClipWriter<W> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let Some(width) = self.width else {
+            return self.inner.write(buf);
+        };
+        // Callers write whole strings, so this only fails on non-text output.
+        let text = std::str::from_utf8(buf)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        let kept: String = text.chars().filter(|&c| self.admit(c, width)).collect();
+        self.inner.write_all(kept.as_bytes())?;
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.inner.flush()
+    }
 }
 
 impl NeofetchRenderer {
@@ -185,6 +281,20 @@ impl NeofetchRenderer {
             return Ok(());
         }
 
+        let stdout = std::io::stdout();
+        let is_tty = stdout.is_terminal();
+        let width = if is_tty { terminal_width() } else { None };
+        let w = ClipWriter::new(std::io::BufWriter::new(stdout.lock()), width);
+        self.draw_ascii(w, is_tty)
+    }
+
+    /// Render the logo and info block to `w`, filling values in progressively
+    /// with cursor movement when `is_tty`.
+    fn draw_ascii<W: Write>(
+        &self,
+        mut w: ClipWriter<W>,
+        is_tty: bool,
+    ) -> Result<(), RendererError> {
         let distro = self.logo_distro();
         debug!("Logo distro: {}", distro);
 
@@ -220,11 +330,7 @@ impl NeofetchRenderer {
         let colors = resolve_colors(&self.config.colors, &palette, primary_color);
         let bold = self.config.bold;
         let sep = self.config.separator.as_str();
-        let sep_width = sep.chars().count();
-
-        let stdout = std::io::stdout();
-        let is_tty = stdout.is_terminal();
-        let mut w = std::io::BufWriter::new(stdout.lock());
+        let sep_width = sep.width();
 
         let mut art_idx = 0usize;
         let mut title_len = 0;
@@ -261,12 +367,12 @@ impl NeofetchRenderer {
         // 0-based column where a value starts: ascii + "   " + label + sep + " ".
         // Labels are not padded (neofetch puts the colon right after the label),
         // so the column depends on each probe's own label length.
-        let value_col = |title_len: usize| (ascii_width + 3 + title_len + sep_width + 1) as u16;
+        let value_col = |label: &str| ascii_width + 3 + label.width() + sep_width + 1;
         // Per-probe config, aligned with `probe_list` by index, for option-aware formatting.
         let probes = &self.config.probes;
 
         // Emit one full probe line: art, label, separator, value.
-        let put_line = |w: &mut std::io::BufWriter<_>, art: &str, label: &str, value: &str| {
+        let put_line = |w: &mut ClipWriter<W>, art: &str, label: &str, value: &str| {
             Self::put(w, primary_color, false, art)?;
             queue!(w, Print("   "))?;
             Self::put(w, colors.subtitle, bold, label)?;
@@ -336,15 +442,17 @@ impl NeofetchRenderer {
                     // Single value: move cursor to the right line and fill in,
                     // at the column just after this probe's own label.
                     let lines_up = (n_probes - index) as u16;
-                    let col = value_col(self.probe_list[index].0.chars().count());
+                    let col = value_col(&self.probe_list[index].0);
                     let _ = execute!(
                         w,
                         cursor::RestorePosition,
                         cursor::MoveUp(lines_up),
-                        cursor::MoveToColumn(col),
+                        cursor::MoveToColumn(col as u16),
                     );
+                    w.set_column(col);
                     let _ = Self::put(&mut w, colors.info, false, &strings[0]);
                     let _ = execute!(w, cursor::RestorePosition);
+                    w.set_column(0);
                 } else {
                     // Zero (failure) or multiple values: needs a re-render pass
                     needs_rerender = true;
@@ -471,7 +579,10 @@ impl NeofetchRenderer {
 
         let lines = self.build_info_lines()?;
 
-        let mut w = std::io::BufWriter::new(std::io::stdout().lock());
+        let mut w = ClipWriter::new(
+            std::io::BufWriter::new(std::io::stdout().lock()),
+            terminal_width(),
+        );
         // Print the info block left-padded to clear the image area, then draw the
         // image over that margin from the saved top-left position.
         execute!(w, cursor::SavePosition)?;
@@ -479,7 +590,8 @@ impl NeofetchRenderer {
             write!(w, "{pad}{line}\r\n")?;
         }
         execute!(w, cursor::RestorePosition)?;
-        image::display_png(&mut w, &png, cols, rows)?;
+        // The image payload isn't text, so it bypasses clipping.
+        image::display_png(&mut w.inner, &png, cols, rows)?;
         let total = lines.len().max(rows as usize) as u16;
         execute!(w, cursor::RestorePosition, cursor::MoveToNextLine(total))?;
         w.flush()?;
@@ -528,12 +640,186 @@ impl NeofetchRenderer {
 mod tests {
     #[cfg(feature = "example")]
     use super::NeofetchRenderer;
-    use super::{resolve_colors, title_hostname};
+    use super::{ClipWriter, resolve_colors, title_hostname};
     #[cfg(feature = "example")]
-    use crate::config::NeofetchRendererConfig;
+    use crate::config::{NeofetchRendererConfig, ProbeConfig};
     #[cfg(feature = "example")]
     use crate::demo;
     use crossterm::style::Color;
+    use std::io::Write;
+    #[cfg(feature = "example")]
+    use unicode_width::UnicodeWidthChar;
+
+    /// `parts`, written one by one through a `ClipWriter` of `width` columns.
+    fn clip(width: Option<usize>, parts: &[&str]) -> String {
+        let mut out = Vec::new();
+        let mut w = ClipWriter::new(&mut out, width);
+        for part in parts {
+            w.write_all(part.as_bytes()).unwrap();
+        }
+        String::from_utf8(out).unwrap()
+    }
+
+    #[test]
+    fn clip_cuts_each_row_at_the_width() {
+        assert_eq!(clip(Some(4), &["abcd\nabcdef\nab"]), "abcd\nabcd\nab");
+        // The column carries over between writes.
+        assert_eq!(clip(Some(4), &["abc", "def", "\n", "ghijk"]), "abcd\nghij");
+        assert_eq!(clip(Some(10), &["a\tbcd"]), "a\tbc");
+    }
+
+    #[test]
+    fn clip_keeps_escape_sequences() {
+        // Zero-width, and kept after the cut so colours are still reset.
+        assert_eq!(
+            clip(Some(3), &["\x1b[38;5;12mabcdef\x1b[0m\n"]),
+            "\x1b[38;5;12mabc\x1b[0m\n"
+        );
+        // A sequence split across writes is still one sequence.
+        assert_eq!(
+            clip(Some(2), &["\x1b[", "38;5;12", "m", "abc", "\x1b7"]),
+            "\x1b[38;5;12mab\x1b7"
+        );
+    }
+
+    #[test]
+    fn clip_measures_wide_and_combining_characters() {
+        assert_eq!(clip(Some(4), &["日本語"]), "日本");
+        // A wide character never straddles the edge, and ends the row.
+        assert_eq!(clip(Some(3), &["日本a"]), "日");
+        // A combining mark stays with its base, or is dropped with it.
+        assert_eq!(clip(Some(1), &["e\u{301}e\u{301}"]), "e\u{301}");
+        assert_eq!(clip(Some(1), &["\u{2764}\u{fe0f}"]), "\u{2764}");
+    }
+
+    #[test]
+    fn clip_honours_cursor_moves() {
+        let mut out = Vec::new();
+        let mut w = ClipWriter::new(&mut out, Some(4));
+        w.write_all(b"abcdef").unwrap();
+        w.set_column(2);
+        w.write_all(b"XYZ").unwrap();
+        w.set_column(9);
+        w.write_all(b"gone").unwrap();
+        assert_eq!(out, b"abcdXY");
+    }
+
+    #[test]
+    fn unknown_width_passes_everything_through() {
+        let text = "\x1b[1m日本語\t\x1b[0m long row\n";
+        assert_eq!(clip(None, &[text]), text);
+    }
+
+    /// Replay renderer output on a terminal without line wrap, asserting no row
+    /// passes `width`. Covers only the sequences the renderer emits. Each row
+    /// holds one char per cell: a wide character's second cell is a NUL.
+    #[cfg(feature = "example")]
+    fn screen(output: &[u8], width: usize) -> Vec<String> {
+        let mut rows: Vec<Vec<char>> = vec![vec![]];
+        let (mut row, mut col, mut saved) = (0usize, 0usize, (0usize, 0usize));
+        let mut chars = std::str::from_utf8(output).unwrap().chars();
+        while let Some(c) = chars.next() {
+            match c {
+                '\x1b' => match chars.next().unwrap() {
+                    '7' => saved = (row, col),
+                    '8' => (row, col) = saved,
+                    '[' => {
+                        let mut arg = String::new();
+                        let end = loop {
+                            match chars.next().unwrap() {
+                                c @ '\x40'..='\x7e' => break c,
+                                c => arg.push(c),
+                            }
+                        };
+                        match end {
+                            'A' => row -= arg.parse::<usize>().unwrap(),
+                            'G' => col = arg.parse::<usize>().unwrap() - 1,
+                            'J' => {
+                                rows.truncate(row + 1);
+                                rows[row].truncate(col);
+                            }
+                            'm' => {}
+                            other => panic!("unexpected CSI {other}"),
+                        }
+                    }
+                    other => panic!("unexpected escape {other}"),
+                },
+                '\n' => (row, col) = (row + 1, 0),
+                c => {
+                    let cells = c.width().unwrap();
+                    assert!(col + cells <= width, "row {row} passes column {width}");
+                    if rows[row].len() < col + cells {
+                        rows[row].resize(col + cells, ' ');
+                    }
+                    rows[row][col..col + cells].fill('\0');
+                    rows[row][col] = c;
+                    col += cells;
+                }
+            }
+            if rows.len() <= row {
+                rows.resize(row + 1, vec![]);
+            }
+        }
+        rows.iter()
+            .map(|r| r.iter().collect::<String>().trim_end().to_string())
+            .collect()
+    }
+
+    /// Progressive output at any width shows the same rows as the unclipped
+    /// sequential output, each cut at the width.
+    #[cfg(feature = "example")]
+    fn assert_narrow_rows_match(r: &NeofetchRenderer) {
+        let mut full = Vec::new();
+        r.draw_ascii(ClipWriter::new(&mut full, None), false)
+            .unwrap();
+        let full = screen(&full, usize::MAX);
+        for width in [1, 10, 38, 45, 60, 80, 200] {
+            let mut out = Vec::new();
+            r.draw_ascii(ClipWriter::new(&mut out, Some(width)), true)
+                .unwrap();
+            let expected: Vec<String> = full
+                .iter()
+                .map(|l| {
+                    let mut cut: Vec<char> = l.chars().take(width).collect();
+                    // A wide character cut in half is dropped whole.
+                    if l.chars().nth(width) == Some('\0') {
+                        cut.pop();
+                    }
+                    cut.iter().collect::<String>().trim_end().to_string()
+                })
+                .collect();
+            assert_eq!(screen(&out, width), expected, "width {width}");
+        }
+    }
+
+    #[cfg(feature = "example")]
+    #[test]
+    fn narrow_terminal_keeps_values_on_their_rows() {
+        use crate::probe::ProbeType;
+
+        // Every probe yields one value: rows are filled in place.
+        let mut config = NeofetchRendererConfig::default();
+        config
+            .probes
+            .retain(|p| matches!(p.probe_type(), ProbeType::OS | ProbeType::Kernel));
+        assert_eq!(config.probes.len(), 2);
+        assert_narrow_rows_match(&NeofetchRenderer::new_demo(config.clone(), &demo::ARCH));
+
+        // Values start after the cells a wide label and separator take up.
+        for probe in &mut config.probes {
+            match probe {
+                ProbeConfig::OS(o) => o.label = "系统".into(),
+                ProbeConfig::Kernel(o) => o.label = "内核版本".into(),
+                _ => unreachable!(),
+            }
+        }
+        config.separator = "：".into();
+        assert_narrow_rows_match(&NeofetchRenderer::new_demo(config, &demo::ARCH));
+
+        // The server preset has missing values, which forces the re-render pass.
+        let config = NeofetchRendererConfig::default();
+        assert_narrow_rows_match(&NeofetchRenderer::new_demo(config, &demo::DEBIAN_SERVER));
+    }
 
     #[cfg(feature = "example")]
     #[test]

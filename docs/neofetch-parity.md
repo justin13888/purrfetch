@@ -55,6 +55,7 @@ neofetch features).
 | colors (6 text slots) | ✅ | `[title, @, underline, subtitle, colon, info]`. Default scheme matches neofetch's `set_text_colors` (title = logo c1, subtitle = c2, and `@`/underline/colon/value in the terminal's default foreground) |
 | ascii_distro / ascii_colors / ascii_bold | ✅ | runtime `${c1}`..`${c6}` expansion |
 | custom ASCII art format | ✅ | neofetch `${cN}` + `# set_colors` headers (drop-in) |
+| long lines in a narrow terminal | ✅ | cut at the terminal's width instead of wrapping, with no ellipsis; the logo is cut the same way. Piped output is never cut |
 | `--stdout` (no colour) | ✅ | honours `NO_COLOR` |
 | `-L`/`--logo`, `--off` | ✅ | |
 | `--json` | ✅ | structured `{distro, host, probes[]}` |
