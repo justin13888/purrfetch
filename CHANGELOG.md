@@ -7,7 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.2.1](https://github.com/justin13888/purrfetch/compare/v1.2.0...v1.2.1) - 2026-12-28
+## [1.2.1](https://github.com/justin13888/purrfetch/compare/v1.2.0...v1.2.1) - 2027-01-01
+
+### Fixed
+
+- *(renderer)* clip rows to the terminal width ([#60](https://github.com/justin13888/purrfetch/pull/60))
+- *(deps)* upgrade zbus to 6.12.0 for RUSTSEC-2026-0740 and RUSTSEC-2026-0752
+- *(ci)* fix the benchmark run and clear workflow deprecation warnings
 
 ### Other
 
