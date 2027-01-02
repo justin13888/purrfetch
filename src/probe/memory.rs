@@ -70,10 +70,10 @@ mod tests {
     #[test]
     fn parses_vm_stat_pages_and_size() {
         let vm = "Mach Virtual Memory Statistics: (page size of 16384 bytes)\n\
-              Pages free:                               12345.\n\
-              Pages active:                            658691.\n\
-              Pages wired down:                        203437.\n\
-              Pages occupied by compressor:            762997.\n";
+                  Pages free:                               12345.\n\
+                  Pages active:                            658691.\n\
+                  Pages wired down:                        203437.\n\
+                  Pages occupied by compressor:            762997.\n";
         assert_eq!(parse_vm_stat_pages(vm), Some((203437, 658691, 762997)));
         assert_eq!(parse_vm_stat_page_size(vm), Some(16384));
     }
