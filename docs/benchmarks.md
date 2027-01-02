@@ -57,45 +57,76 @@ average is near zero, and run the command twice, keeping the second run.
 
 ## Linux
 
-> **Provisional.** This run was measured on a shared machine under heavy background load (load
-> average about 30 on 16 threads, `powersave` governor). An earlier run on the same day measured purr
-> at a 6.1 ms mean against fastfetch's 4.7 ms, so the two tools are within noise of each other on
-> this host. It needs to be re-run on an idle system before the Linux item in #39 can be ticked.
+Measured on 2026-12-05 at commit `49b7d2b` (master `977dd4a`, the native Linux readouts, plus the
+two fixes below).
 
-**Machine:** AMD Ryzen 7 7800X3D (16 threads), 92 GiB RAM, MSI MEG X870E GODLIKE, Fedora Linux 44
-(Silverblue), kernel 7.2.4-200.fc44.x86_64.
+**Machine:** AMD Ryzen 7 7800X3D (16 threads), 92 GiB RAM, MSI MEG X870E GODLIKE (MS-7E48), Fedora
+Linux 45 (Silverblue 45.20261119.1), kernel 7.3.4-300.fc45.x86_64, `amd-pstate-epp` with the
+`performance` energy preference.
 
-**Tools:** purr 1.1.0, fastfetch 2.69.0, neowofetch (Neofetch 8.1.0), hyperfine 2.0.0.
+**Conditions:** an SSH login on a shared host (`XDG_SESSION_TYPE=tty`, no `DISPLAY` or
+`WAYLAND_DISPLAY`). Load average 3.2–4.8 on 16 threads from other users' desktop applications. That
+is not near zero, but it is a tenth of the provisional run's load and steady across both runs of the
+pair. Without a display, neither purr nor fastfetch reports DE, WM, WM Theme, Theme, or Icons, so
+this run measures the headless and terminal-only path. See [Desktop sessions](#desktop-sessions)
+for the cost of those fields.
+
+**Tools:** purr 1.1.0, fastfetch 2.69.0, neowofetch (Neofetch 8.1.0, from hyfetch 2.1.0), hyperfine
+2.0.0. neofetch itself was not installed.
 
 | Tool | Median (ms) | Mean ± σ (ms) | Min (ms) | Max (ms) | Median peak RSS (MiB) |
 |---|---:|---:|---:|---:|---:|
-| purr | 4.0 | 4.1 ± 0.4 | 3.3 | 6.2 | 7.5 |
-| fastfetch | 4.6 | 4.9 ± 0.9 | 4.1 | 16.8 | 7.4 |
-| neowofetch | 1749.0 | 1737.0 ± 365.5 | 766.4 | 2326.0 | 29.1 |
+| purr | 2.3 | 2.3 ± 0.2 | 1.9 | 5.1 | 5.1 |
+| fastfetch | 4.5 | 4.5 ± 0.3 | 3.9 | 5.3 | 7.5 |
+| neowofetch | 832.4 | 839.2 ± 32.9 | 815.7 | 973.3 | 37.9 |
 
-**Binary size:** purr release binary is 6,766,120 bytes (6.45 MiB).
+**Binary size:** purr release binary is 4,092,632 bytes (3.90 MiB), down from 6.45 MiB because the
+Linux build no longer links libmacchina.
 
 **Verdict:**
 
-- HARD: **PASS**. purr median 4.0 ms vs fastfetch median 4.6 ms (within noise, see the note above).
-- SOFT: **PASS**. 4.0 ms ≤ 25 ms.
-- neowofetch: purr is about 440× faster (median 1749 ms).
+- HARD: **PASS**. purr median 2.3 ms vs fastfetch median 4.5 ms. Both runs of the pair agreed.
+- SOFT: **PASS**. 2.3 ms ≤ 25 ms.
+- neowofetch: purr is about 360× faster (median 832.4 ms).
 
-**Slowest cold spans** (20 runs, traced build, same load):
+**Slowest cold spans** (20 runs, traced build, same conditions):
 
 | Span | Median (ms) | p95 (ms) |
 |---|---:|---:|
-| render (whole probe phase) | 17.74 | 25.92 |
-| probe: WM Theme | 10.68 | 15.97 |
-| probe: Theme | 9.95 | 16.29 |
-| subprocess: gsettings (3 per run) | 9.57 | 15.95 |
-| probe: Icons | 8.70 | 16.45 |
-| probe: Packages | 8.50 | 16.17 |
-| probe: Shell | 2.13 | 7.66 |
-| probe: GPU | 1.01 | 7.00 |
+| render (whole probe phase) | 1.69 | 1.87 |
+| probe: Packages | 1.41 | 1.58 |
+| pkg_manager: flatpak | 0.95 | 1.01 |
+| probe: GPU (`gpu_udev`) | 0.72 | 0.81 |
+| probe: CPU | 0.28 | 0.32 |
+| probe: Shell | 0.26 | 0.33 |
+| probe: Resolution | 0.16 | 0.21 |
+| pkg_manager: rpm (`rpmdb.sqlite`) | 0.14 | 0.19 |
 
-On a GNOME session, the `gsettings` subprocesses behind Theme, WM Theme, and Icons, together with
-package counting, bound the run. Every other probe finishes in well under 1 ms.
+Package counting bounds the run, mostly the flatpak directory walk (68 refs). rpm packages are
+read from `rpmdb.sqlite` without running `rpm`. Every other probe finishes in well under 0.5 ms.
+
+**Fixed before this run.** The first pair on master `977dd4a` failed HARD: purr median 5.1 ms vs
+fastfetch 4.5 ms. Two causes were fixed on the same branch:
+
+- Theme, Icons, and WM Theme ran three `gsettings` subprocesses (about 3.5 ms, bounding the run)
+  even without a display. neofetch skips these fields without `$DISPLAY`, so purr now skips them
+  unless `DISPLAY` or `WAYLAND_DISPLAY` is set.
+- The native package readout spawned `xbps-query` and `apk` on every host and let the spawn fail.
+  It now looks them up on `PATH` first, as libmacchina did.
+
+**Changes from the provisional run (Fedora 44, purr before the native readouts):** purr went from
+4.0 to 2.3 ms and fastfetch stayed at 4.5–4.6 ms. neowofetch dropped from 1749 to 832 ms, mostly
+because the provisional run was under a load of about 30 and in a desktop session. fastfetch counts
+one fewer rpm package than `rpm -qa` on this host (2013 vs 2014); purr agrees with `rpm -qa`.
+
+### Desktop sessions
+
+Inside a desktop session, Theme, Icons, and WM Theme each run `gsettings`. On the same machine,
+setting only `DISPLAY` raises purr from 2.8 to 5.4 ms (both measured through `env`, 600+ runs). That
+would put a GNOME session at or above fastfetch's headless 4.5 ms. fastfetch's own desktop cost
+was not measured here because the host's desktop session belongs to another account. Re-run
+`mise run bench-compare` from a terminal inside the desktop session to settle the desktop HARD
+budget.
 
 ## macOS
 

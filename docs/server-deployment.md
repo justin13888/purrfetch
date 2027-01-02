@@ -69,8 +69,9 @@ the field empty.
 | Shell | `<basename of $SHELL> --version` | yes |
 | WM | `xprop`, `wmctrl` (only when `XDG_SESSION_TYPE=x11`) | yes |
 | DE | `plasmashell`, `gnome-shell`, `xfce4-session`, … `--version` (desktop sessions only) | yes |
-| Theme, Icons, WM Theme, Terminal Font, Font | `gsettings get …` (only if `gsettings` is installed) | yes |
-| Packages | `rpm -qa` (RPM hosts without a readable `rpmdb.sqlite`), `xbps-query -l`, `apk info` (Void and Alpine only) | yes |
+| Theme, Icons, WM Theme | `gsettings get …` (only if `gsettings` is installed, and only when `DISPLAY` or `WAYLAND_DISPLAY` is set) | yes |
+| Terminal Font, Font | `gsettings get …` (only if `gsettings` is installed) | yes |
+| Packages | `rpm -qa` (RPM hosts without a readable `rpmdb.sqlite`), `xbps-query -l`, `apk info` (only when found on `PATH`; Alpine reads its database first) | yes |
 | Java, Python, Node, Rust | `java -version`, `python3 --version` (or `python`), `node --version`, `rustc --version` | no (`--all` only) |
 
 On a headless server without a desktop installed, these programs are absent and

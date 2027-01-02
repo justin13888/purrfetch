@@ -301,6 +301,11 @@ fn count_rpmdb_sqlite(path: &Path) -> sqlite::Result<usize> {
 /// Run `program` with fixed `args` and count the lines it prints, or `None`
 /// when it is missing, fails, or prints nothing.
 fn count_command_lines(program: &str, args: &[&str]) -> Option<usize> {
+    // Look the program up first, as libmacchina did, so a host without it
+    // (xbps-query and apk everywhere but Void and Alpine) pays no failed spawn.
+    if !is_executable_on_path(program, std::env::var_os("PATH").as_deref()) {
+        return None;
+    }
     let _span = debug_span!("subprocess", cmd = %program).entered();
     let output = Command::new(program)
         .args(args)
@@ -312,6 +317,19 @@ fn count_command_lines(program: &str, args: &[&str]) -> Option<usize> {
         return None;
     }
     count_lines(&String::from_utf8_lossy(&output.stdout))
+}
+
+/// Whether `program` resolves to an executable file: as given when it contains
+/// a `/`, otherwise in one of the `path` directories, as `execvp` searches.
+fn is_executable_on_path(program: &str, path: Option<&OsStr>) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    let executable = |candidate: &Path| {
+        fs::metadata(candidate).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    };
+    if program.contains('/') {
+        return executable(Path::new(program));
+    }
+    path.is_some_and(|dirs| std::env::split_paths(dirs).any(|dir| executable(&dir.join(program))))
 }
 
 /// Non-blank lines in `output`, or `None` when there are none.
@@ -484,6 +502,28 @@ mod tests {
         fs::create_dir_all(install.join("runtime/org.example.Platform/x86_64/23.08")).unwrap();
         let system = count_flatpak(None).unwrap_or(0);
         assert_eq!(count_flatpak(Some(&home.0)), Some(system + 3));
+    }
+
+    #[test]
+    fn finds_only_executable_files_on_path() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = TempDir::new();
+        let tool = dir.0.join("tool");
+        fs::write(&tool, b"#!/bin/sh\n").unwrap();
+        let path = std::env::join_paths([Path::new("/nonexistent"), &dir.0]).unwrap();
+
+        // Not executable yet: execvp would skip it, so this must too.
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(!is_executable_on_path("tool", Some(&path)));
+
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(is_executable_on_path("tool", Some(&path)));
+        assert!(is_executable_on_path(tool.to_str().unwrap(), None));
+        assert!(!is_executable_on_path("tool", None));
+        assert!(!is_executable_on_path("missing", Some(&path)));
+        // A directory with the program's name is not a match.
+        fs::create_dir(dir.0.join("subdir")).unwrap();
+        assert!(!is_executable_on_path("subdir", Some(&path)));
     }
 
     #[test]
