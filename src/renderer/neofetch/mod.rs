@@ -642,11 +642,13 @@ mod tests {
     use super::NeofetchRenderer;
     use super::{ClipWriter, resolve_colors, title_hostname};
     #[cfg(feature = "example")]
-    use crate::config::NeofetchRendererConfig;
+    use crate::config::{NeofetchRendererConfig, ProbeConfig};
     #[cfg(feature = "example")]
     use crate::demo;
     use crossterm::style::Color;
     use std::io::Write;
+    #[cfg(feature = "example")]
+    use unicode_width::UnicodeWidthChar;
 
     /// `parts`, written one by one through a `ClipWriter` of `width` columns.
     fn clip(width: Option<usize>, parts: &[&str]) -> String {
@@ -709,7 +711,8 @@ mod tests {
     }
 
     /// Replay renderer output on a terminal without line wrap, asserting no row
-    /// passes `width`. Covers only the sequences the renderer emits.
+    /// passes `width`. Covers only the sequences the renderer emits. Each row
+    /// holds one char per cell: a wide character's second cell is a NUL.
     #[cfg(feature = "example")]
     fn screen(output: &[u8], width: usize) -> Vec<String> {
         let mut rows: Vec<Vec<char>> = vec![vec![]];
@@ -743,12 +746,14 @@ mod tests {
                 },
                 '\n' => (row, col) = (row + 1, 0),
                 c => {
-                    assert!(col < width, "row {row} passes column {width}");
-                    if rows[row].len() <= col {
-                        rows[row].resize(col + 1, ' ');
+                    let cells = c.width().unwrap();
+                    assert!(col + cells <= width, "row {row} passes column {width}");
+                    if rows[row].len() < col + cells {
+                        rows[row].resize(col + cells, ' ');
                     }
+                    rows[row][col..col + cells].fill('\0');
                     rows[row][col] = c;
-                    col += 1;
+                    col += cells;
                 }
             }
             if rows.len() <= row {
@@ -775,8 +780,12 @@ mod tests {
             let expected: Vec<String> = full
                 .iter()
                 .map(|l| {
-                    let cut: String = l.chars().take(width).collect();
-                    cut.trim_end().to_string()
+                    let mut cut: Vec<char> = l.chars().take(width).collect();
+                    // A wide character cut in half is dropped whole.
+                    if l.chars().nth(width) == Some('\0') {
+                        cut.pop();
+                    }
+                    cut.iter().collect::<String>().trim_end().to_string()
                 })
                 .collect();
             assert_eq!(screen(&out, width), expected, "width {width}");
@@ -794,6 +803,17 @@ mod tests {
             .probes
             .retain(|p| matches!(p.probe_type(), ProbeType::OS | ProbeType::Kernel));
         assert_eq!(config.probes.len(), 2);
+        assert_narrow_rows_match(&NeofetchRenderer::new_demo(config.clone(), &demo::ARCH));
+
+        // Values start after the cells a wide label and separator take up.
+        for probe in &mut config.probes {
+            match probe {
+                ProbeConfig::OS(o) => o.label = "系统".into(),
+                ProbeConfig::Kernel(o) => o.label = "内核版本".into(),
+                _ => unreachable!(),
+            }
+        }
+        config.separator = "：".into();
         assert_narrow_rows_match(&NeofetchRenderer::new_demo(config, &demo::ARCH));
 
         // The server preset has missing values, which forces the re-render pass.
