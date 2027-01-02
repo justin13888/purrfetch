@@ -87,7 +87,7 @@ path = "src/lib.rs"
 
 [[bin]]
 name = "purr"
-path = "src/main.rs"
+path = "src/bin/purr/main.rs"
 
 [[bench]]
 name = "probes"

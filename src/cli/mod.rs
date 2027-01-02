@@ -1,9 +1,11 @@
 //! Command-line interface definition.
 //!
-//! Lives in the library (rather than `main.rs`) so it has a single home that
+//! Lives in the library (rather than the binary) so it has a single home that
 //! both the binary and the `gen-man` example can share: the example renders
 //! this exact `clap` command into `man/purr.1`, which keeps the man page from
 //! ever drifting from `purr --help`.
+
+mod overrides;
 
 use std::path::PathBuf;
 
