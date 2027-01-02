@@ -6,6 +6,8 @@ hk = "1.56.0"             # git hooks (see hk.pkl)
 "aqua:charmbracelet/freeze" = "0.2.2"  # renders the README demo SVG (see `mise run svg`)
 "aqua:EmbarkStudios/cargo-deny" = "0.22.3"  # dependency advisories, licenses, sources (see deny.toml)
 "aqua:zizmorcore/zizmor" = "1.33.1"         # GitHub Actions security linter
+# Installs bench-compare's hyfetch from its Python dependency lock. mise ignores a task-scoped uv here.
+uv = "0.14.0"
 
 # After `mise install`, wire up hk's git hooks through mise so they resolve hk + tools
 # without requiring shell activation. Skipped in CI, where the hooks aren't needed.
@@ -101,8 +103,7 @@ description = "Benchmark purr against available fetch tools end to end"
 run = "cargo run --release --example bench-compare"
 # Task-scoped so `mise install` stays lean; mise provisions these on first `mise run bench-compare`.
 # hyfetch ships `neowofetch`, the maintained neofetch fork used for the neofetch comparison.
-# mise needs uv to install hyfetch from its Python dependency lock.
-tools = { "aqua:sharkdp/hyperfine" = "2.0.0", "aqua:fastfetch-cli/fastfetch" = "2.69.0", "pipx:hyfetch" = "2.1.0", "aqua:astral-sh/uv" = "0.14.0" }
+tools = { "aqua:sharkdp/hyperfine" = "2.0.0", "aqua:fastfetch-cli/fastfetch" = "2.69.0", "pipx:hyfetch" = "2.1.0" }
 
 [tasks.install]
 description = "Build purr in release mode and install the binary to CARGO_HOME/bin"
