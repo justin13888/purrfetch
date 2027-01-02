@@ -60,11 +60,6 @@ pub fn get_distro_color(distro: &str) -> crate::term::Color {
     }
 }
 
-/// Generate a filler line with the same width as the ASCII art.
-pub fn get_filler(width: usize) -> String {
-    " ".repeat(width)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
