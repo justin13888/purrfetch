@@ -1,6 +1,6 @@
 //! Build-time version metadata surfaced by `purr -V` / `purr --version`.
 //!
-//! The `PURR_*` values referenced here are injected by `build.rs` via
+//! The `PURR_*` values referenced here are injected by `build/metadata.rs` via
 //! `cargo:rustc-env`, so they're baked into the binary at compile time and
 //! cost nothing to read at runtime.
 

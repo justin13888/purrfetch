@@ -1,6 +1,6 @@
 //! Runtime expansion of `${c1}`..`${c6}` colour markers in distro ASCII art.
 //!
-//! Markers are kept verbatim in the build-time-generated art (see `build.rs`)
+//! Markers are kept verbatim in the build-time-generated art (see `build/art.rs`)
 //! and expanded here against a 6-slot palette, mirroring neofetch's `color()`
 //! so a logo can be recoloured at render time (`ascii_colors`, `ascii_bold`).
 

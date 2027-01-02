@@ -27,7 +27,7 @@ and incorporates material derived from it, including:
 - **ASCII distro logos** (`ascii/distros/*.txt`) — ported from neofetch's logos,
   retaining their `${c1}`..`${c6}` color markers.
 - **Behavioral logic ported for parity** — e.g. default `set_colors` palettes
-  (`build.rs`), CPU model-string cleanup, OEM-placeholder cleanup, the
+  (`build/palette.rs`), CPU model-string cleanup, OEM-placeholder cleanup, the
   `gnome-shell`→`Mutter` window-manager rename, and the `${c1}`..`${c6}`
   renderer format.
 

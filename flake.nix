@@ -23,7 +23,7 @@
           src = self;
           cargoLock.lockFile = ./Cargo.lock;
 
-          # build.rs reads .git for the commit hash, which is absent in the Nix
+          # build/metadata.rs reads .git for the commit hash, which is absent in the Nix
           # sandbox; it degrades to "unknown" (no failure) and takes the build
           # date from SOURCE_DATE_EPOCH, which nixpkgs sets for reproducibility.
 

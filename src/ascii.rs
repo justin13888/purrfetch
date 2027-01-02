@@ -11,7 +11,7 @@ pub mod colors;
 /// Primary colour for a distro logo.
 ///
 /// Used to tint the title (username@hostname) and underline. The logo art
-/// itself is coloured via the `${c1}`..`${c6}` palette expanded in `build.rs`.
+/// itself is coloured via the `${c1}`..`${c6}` palette expanded in `colors.rs`.
 #[allow(clippy::if_same_then_else)]
 pub fn get_distro_color(distro: &str) -> crate::term::Color {
     use crate::term::Color;
