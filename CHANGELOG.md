@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.2](https://github.com/justin13888/purrfetch/compare/v1.2.1...v1.2.2) - 2027-01-02
+
+### Other
+
+- *(bench)* split bench-compare into modules
+- *(build)* split build.rs into logo art, palettes, and metadata
+- *(cli)* give flags, subcommands, and logging their own modules
+- *(demo)* keep the preset data apart from the code serving it
+- *(renderer)* break up the neofetch renderer
+- *(probe)* realign the vm_stat test fixture
+- *(linux)* split the Linux readouts into one module per source
+- *(config)* split config.rs by concern, one module per option set
+- *(probe)* split probe.rs into one module per metric
+- *(deps)* cut the Linux binary from 92 to 35 third-party crates
+
 ## [1.2.1](https://github.com/justin13888/purrfetch/compare/v1.2.0...v1.2.1) - 2027-01-01
 
 ### Fixed
