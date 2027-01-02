@@ -37,7 +37,7 @@ jobs:
         with:
           # Keep in sync with rust-toolchain.toml.
           toolchain: 1.100.1
-      - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3.6.3
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           install_args: aqua:EmbarkStudios/cargo-deny aqua:zizmorcore/zizmor
       # Run the mise-pinned binary directly: `mise run` would also install every

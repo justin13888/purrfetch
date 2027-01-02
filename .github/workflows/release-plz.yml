@@ -40,7 +40,7 @@ jobs:
         with:
           # Keep in sync with rust-toolchain.toml.
           toolchain: 1.100.1
-      - uses: release-plz/action@9e6a522cd311cdbedafbbb111a9aa82d2f97f90b # v0.5.149
+      - uses: release-plz/action@657f8e1af14ddd2a742c9aa156dcf4074329f273 # v0.5.150
         with:
           command: release-pr
         env:
@@ -165,7 +165,7 @@ jobs:
         run: |
           cargo package --locked
           cargo publish --dry-run --locked
-      - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3.6.3
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           install: false
           cache: false
@@ -230,8 +230,8 @@ jobs:
         run: |
           set -euo pipefail
           cd target/distrib
-          shasum -a 256 -c \
-            "purrfetch-${TARGET}.tar.xz.sha256"
+          # dist ends the checksum file with a blank line, which shasum warns about.
+          grep . "purrfetch-${TARGET}.tar.xz.sha256" | shasum -a 256 -c -
           "./purrfetch-${TARGET}/purr" --version |
             grep -F "${RELEASE_VERSION}"
       - name: Verify ZIP checksum and native binary
@@ -448,6 +448,8 @@ jobs:
             echo "::error::The Homebrew test runner already has purr installed"
             exit 1
           fi
+          # `tap-new` is a developer command and warns unless developer mode is on.
+          brew developer on
           brew tap-new --no-git purrfetch/preflight
           tap_dir=$(brew --repository purrfetch/preflight)
           cp target/distrib/purr.rb "$tap_dir/Formula/purr.rb"
